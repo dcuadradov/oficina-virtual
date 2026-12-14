@@ -22,6 +22,7 @@ import {
   columnasRefLeads,
   fusionarLeadsPorCardId,
   ordenarLeadsPorCampo,
+  ramasDePlan,
   recolectarFilasLeads,
   resolverFechaGestion,
 } from './fetchMatriculaHistorial';
@@ -34,7 +35,8 @@ import MetricasPerformance from './components/MetricasPerformance';
 import Informe from './components/Informe/Informe';
 import Contacto from './components/Contacto/Contacto';
 import { indexMonthConfigs, parseInformeDates } from './components/Informe/informeFiltros';
-import { clicEnDia, comoLista, toggleEnLista } from '../../utils/fechaSeleccion';
+import { clicEnDia, comoLista, fijarLista } from '../../utils/fechaSeleccion';
+import { filtroTextoLeads } from './busquedaLeads';
 import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
 import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Copy, Phone } from 'lucide-react';
 
@@ -105,6 +107,7 @@ export default function Dashboard() {
     [paisesContados, selectedPais],
   );
   const paisFetchId = useRef(0);
+  const statsFetchId = useRef(0);
   const copyFetchId = useRef(0);
   const [selectedReferido, setSelectedReferido] = useState(null);
   const [referidosDisponibles, setReferidosDisponibles] = useState([]);
@@ -773,10 +776,7 @@ export default function Dashboard() {
           if (isOnlyCortesiaSearch(searchQuery)) {
             q = q.eq('tiene_clase_de_cortesia', 'Si');
           } else {
-            const searchTerm = `%${searchQuery.trim()}%`;
-            q = q.or(
-              `nombre.ilike.${searchTerm},email.ilike.${searchTerm},telefono.ilike.${searchTerm},pais.ilike.${searchTerm},fase_nombre_pipefy.ilike.${searchTerm},card_id.ilike.${searchTerm}`
-            );
+            q = q.or(filtroTextoLeads(searchQuery));
           }
         }
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
@@ -873,10 +873,7 @@ export default function Dashboard() {
           if (isOnlyCortesiaSearch(searchQuery)) {
             q = q.eq('tiene_clase_de_cortesia', 'Si');
           } else {
-            const searchTerm = `%${searchQuery.trim()}%`;
-            q = q.or(
-              `nombre.ilike.${searchTerm},email.ilike.${searchTerm},telefono.ilike.${searchTerm},pais.ilike.${searchTerm},fase_nombre_pipefy.ilike.${searchTerm},card_id.ilike.${searchTerm}`
-            );
+            q = q.or(filtroTextoLeads(searchQuery));
           }
         }
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
@@ -1045,11 +1042,11 @@ export default function Dashboard() {
         activeEtapas: [],
       });
 
-      const buildStatsQuery = (selectCols, rama = 'unica') => {
+      const buildStatsQuery = (selectCols, rama = 'unica', { head = false } = {}) => {
         let statsQuery = aplicarVisibilidadFases(
           supabase
             .from('leads')
-            .select(selectCols)
+            .select(selectCols, head ? { count: 'exact', head: true } : undefined)
         );
 
         if (puedeVerTodos && selectedComercial) {
@@ -1107,50 +1104,83 @@ export default function Dashboard() {
         return statsQuery;
       };
 
-      const { rows } = await recolectarFilasLeads(
-        buildStatsQuery,
-        plan,
-        matriculaIds,
-        'estado_gestion, etapa_funnel, fecha_gestion, card_id, label',
-      );
-      let allLeads = fusionarLeadsPorCardId(rows);
+      const statsId = ++statsFetchId.current;
+      const publicarStats = (data) => {
+        if (statsId !== statsFetchId.current) return;
+        setStatsData(data);
+      };
 
-      // Aplicar filtro por categoría de seguimiento (post-query porque requiere join con comentarios)
+      // La categoría cruza comentarios, así que ahí sí hay que mirar las filas.
+      // El resto se cuenta en el servidor: bajar 8 mil leads solo para el número
+      // era lo que tardaba unos segundos al entrar.
       if (selectedCategoria) {
+        const { rows } = await recolectarFilasLeads(
+          buildStatsQuery,
+          plan,
+          matriculaIds,
+          'estado_gestion, etapa_funnel, card_id',
+        );
+        let allLeads = fusionarLeadsPorCardId(rows);
         const { data: comentariosConCategoria, error: errorCat } = await supabase
           .from('comentarios')
           .select('lead_id')
           .eq('categoria', selectedCategoria);
-        
         if (!errorCat && comentariosConCategoria) {
           const cardIdsConCategoria = new Set(comentariosConCategoria.map(c => c.lead_id));
           allLeads = allLeads.filter(lead => cardIdsConCategoria.has(lead.card_id));
         }
+        const porEstado = {};
+        allLeads.forEach(lead => {
+          const estado = lead.estado_gestion || 'sin_gestionar';
+          porEstado[estado] = (porEstado[estado] || 0) + 1;
+        });
+        const porEtapa = {};
+        allLeads.forEach(lead => {
+          if (activeFilter && activeFilter !== 'todos' && lead.estado_gestion !== activeFilter) return;
+          const etapa = lead.etapa_funnel || 'Sin etapa';
+          porEtapa[etapa] = (porEtapa[etapa] || 0) + 1;
+        });
+        publicarStats({ total: allLeads.length, porEstado, porEtapa });
+        return;
       }
 
-      // Procesar conteos por estado (siempre sobre todos los leads)
-      const porEstado = {};
-      allLeads.forEach(lead => {
-        const estado = lead.estado_gestion || 'sin_gestionar';
-        porEstado[estado] = (porEstado[estado] || 0) + 1;
-      });
+      const contar = async (refine) => {
+        const nums = await Promise.all(ramasDePlan(plan).map(async (rama) => {
+          let q = buildStatsQuery('card_id', rama, { head: true });
+          if (refine) q = refine(q);
+          const { count, error } = await q;
+          if (error) throw error;
+          return count || 0;
+        }));
+        return nums.reduce((sum, n) => sum + n, 0);
+      };
 
-      // Procesar conteos por etapa (aplicando filtro de gestión activo)
+      const etapasQuery = supabase
+        .from('config_fases')
+        .select('etapa_funnel_agrupada')
+        .not('etapa_funnel_agrupada', 'is', null)
+        .neq('etapa_funnel_agrupada', 'No mostrar');
+
+      const [total, gestionado, fasesRes] = await Promise.all([
+        contar(),
+        contar((q) => q.eq('estado_gestion', 'gestionado')),
+        etapasQuery,
+      ]);
+      if (fasesRes.error) throw fasesRes.error;
+      publicarStats({ total, porEstado: { gestionado }, porEtapa: {} });
+
+      const etapas = [...new Set(
+        (fasesRes.data || []).map((fila) => fila.etapa_funnel_agrupada).filter((etapa) => etapa && etapa !== 'No mostrar'),
+      )];
       const porEtapa = {};
-      allLeads.forEach(lead => {
-        // Si hay un filtro de gestión activo, solo contar leads que coincidan
-        if (activeFilter && activeFilter !== 'todos') {
-          if (lead.estado_gestion !== activeFilter) return;
-        }
-        const etapa = lead.etapa_funnel || 'Sin etapa';
-        porEtapa[etapa] = (porEtapa[etapa] || 0) + 1;
-      });
-
-      setStatsData({
-        total: allLeads.length,
-        porEstado,
-        porEtapa
-      });
+      await Promise.all(etapas.map(async (etapa) => {
+        porEtapa[etapa] = await contar((q) => {
+          let next = q.eq('etapa_funnel', etapa);
+          if (activeFilter && activeFilter !== 'todos') next = next.eq('estado_gestion', activeFilter);
+          return next;
+        });
+      }));
+      publicarStats({ total, porEstado: { gestionado }, porEtapa });
 
     } catch (error) {
       console.error('Error cargando estadísticas:', error.message);
@@ -1217,10 +1247,7 @@ export default function Dashboard() {
           if (isOnlyCortesiaSearch(searchQuery)) {
             q = q.eq('tiene_clase_de_cortesia', 'Si');
           } else {
-            const searchTerm = `%${searchQuery.trim()}%`;
-            q = q.or(
-              `nombre.ilike.${searchTerm},email.ilike.${searchTerm},telefono.ilike.${searchTerm},pais.ilike.${searchTerm},fase_nombre_pipefy.ilike.${searchTerm},card_id.ilike.${searchTerm}`
-            );
+            q = q.or(filtroTextoLeads(searchQuery));
           }
         }
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
@@ -1516,14 +1543,14 @@ export default function Dashboard() {
   };
 
   const handleMesChange = (mes) => {
-    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
+    setSelectedMes(fijarLista(mes));
     setSelectedPeriodo(null);
     setSelectedDia(null);
     setCurrentPage(0);
   };
 
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
+    setSelectedPeriodo(fijarLista(periodo));
     setSelectedMes(null);
     setSelectedDia(null);
     setCurrentPage(0);
