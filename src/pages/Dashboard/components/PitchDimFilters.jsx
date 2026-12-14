@@ -3,6 +3,7 @@ import FilterPanel from './FilterPanel';
 import { supabase } from '../../../supabaseClient';
 import { ChevronDown, Check, Search, Briefcase, Users, Cake, MapPin, Globe, X } from 'lucide-react';
 import { applyPitchScopeFilter } from '../../../utils/pitchScopeFilter';
+import { pitchCaeEnRango } from '../../../utils/pitchRange';
 
 // Sentinela para valores nulos/vacíos (se muestra como "Sin X").
 export const SIN_DATO = '__SIN__';
@@ -54,6 +55,7 @@ export const rowMatchesDims = (row, dims) => {
 export default function PitchDimFilters({
   rangeStart,
   rangeEnd,
+  intervalos = null,
   selectedComercial,
   userEmail,
   puedeVerTodos = false,
@@ -104,6 +106,7 @@ export default function PitchDimFilters({
           const [, y, mo, d] = m;
           const dt = new Date(parseInt(y), parseInt(mo) - 1, parseInt(d));
           if (dt < start || dt > end) return false;
+          if (intervalos?.length > 1 && !pitchCaeEnRango(dt, intervalos)) return false;
           if (tagFilter.length > 0 && !tagFilter.includes(p.label)) return false;
           return true;
         });
@@ -120,6 +123,7 @@ export default function PitchDimFilters({
     externalRows,
     rangeStart?.getTime(),
     rangeEnd?.getTime(),
+    (intervalos || []).map((rango) => `${rango.start?.getTime?.()}-${rango.end?.getTime?.()}`).join('|'),
     selectedComercial,
     userEmail,
     puedeVerTodos,

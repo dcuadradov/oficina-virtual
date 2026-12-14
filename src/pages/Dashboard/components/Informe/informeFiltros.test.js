@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   addOneDay,
   applyLeadFilters,
+  etiquetaDeRangos,
   etiquetaMes,
   etiquetaRangoComercial,
   facetasCruzadas,
@@ -13,6 +14,7 @@ import {
   rowMatchesInformeDims,
   SIN_DATO,
 } from './informeFiltros.js';
+import { clicEnDia } from '../../../../utils/fechaSeleccion.js';
 
 function mockQuery() {
   const calls = [];
@@ -92,6 +94,60 @@ test('parseInformeDates prioriza día, luego periodo, luego mes', () => {
 
   const porMes = parseInformeDates({ selectedMes: '2026-11', monthConfigs });
   assert.equal(porMes.startDateLocal, '2026-11-04');
+});
+
+test('varios meses se unen y un hueco no mete el mes del medio', () => {
+  const juntos = parseInformeDates({ selectedMes: ['2026-06', '2026-07'] });
+  assert.equal(juntos.rangos.length, 1);
+  assert.equal(juntos.startDateLocal, '2026-06-01');
+  assert.equal(juntos.endDateLocal, '2026-07-31');
+
+  const hueco = parseInformeDates({ selectedMes: ['2026-08', '2026-06'] });
+  assert.equal(hueco.rangos.length, 2);
+  assert.equal(hueco.rangos[0].startDateLocal, '2026-06-01');
+  assert.equal(hueco.rangos[0].endDateLocal, '2026-06-30');
+  assert.equal(hueco.rangos[1].startDateLocal, '2026-08-01');
+  assert.equal(etiquetaDeRangos(hueco), '1 jun 2026 – 30 jun 2026, 1 ago 2026 – 31 ago 2026');
+});
+
+test('un rango de días y dos clics en el mismo día', () => {
+  const primero = clicEnDia(null, '2026-12-10');
+  assert.equal(primero.esperando, true);
+  assert.equal(primero.start, '2026-12-10');
+  const rango = clicEnDia(primero, '2026-12-14');
+  assert.deepEqual(rango, { start: '2026-12-10', end: '2026-12-14', esperando: false });
+  const mismo = clicEnDia(primero, '2026-12-10');
+  assert.deepEqual(mismo, { start: '2026-12-10', end: '2026-12-10', esperando: false });
+
+  const fechas = parseInformeDates({ selectedDia: rango });
+  assert.equal(fechas.startDateLocal, '2026-12-10');
+  assert.equal(fechas.endDateLocal, '2026-12-14');
+  assert.equal(fechas.fechaFin, '2026-12-15 05:00:00+00');
+  assert.equal(fechas.rangos.length, 1);
+});
+
+test('varios meses disjuntos arman un or y un mes suelto pisa esa lista', () => {
+  const hueco = parseInformeDates({ selectedMes: ['2026-06', '2026-08'] });
+  const q = mockQuery();
+  applyLeadFilters(q, {
+    fechaInicio: hueco.fechaInicio,
+    fechaFin: hueco.fechaFin,
+    rangos: hueco.rangos,
+  });
+  assert.equal(q.calls[0][0], 'or');
+  assert.equal(q.calls[0][1].split('and(').length - 1, 2);
+  assert.match(q.calls[0][1], /2026-06-01/);
+  assert.match(q.calls[0][1], /2026-08-01/);
+  assert.doesNotMatch(q.calls[0][1], /2026-07-15/);
+
+  const mes = mockQuery();
+  applyLeadFilters(mes, {
+    ...{ fechaInicio: hueco.fechaInicio, fechaFin: hueco.fechaFin, rangos: hueco.rangos },
+    fechaInicio: '2026-06-01 05:00:00+00',
+    fechaFin: '2026-07-01 05:00:00+00',
+  });
+  assert.deepEqual(mes.calls[0], ['gte', 'created_at', '2026-06-01 05:00:00+00']);
+  assert.deepEqual(mes.calls[1], ['lte', 'created_at', '2026-07-01 05:00:00+00']);
 });
 
 test('rangoTodosLosMeses arranca en noviembre 2025 y no usa el mes del Informe', () => {

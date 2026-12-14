@@ -111,21 +111,25 @@ export async function resolverFechaGestion(client, {
   dateFilterField,
   fechaInicio,
   fechaFin,
+  rangos,
   activeEtapas = [],
 }) {
   const plan = planFechaGestion({
     dateFilterField,
     fechaInicio,
     fechaFin,
+    rangos,
     activeEtapas,
   });
   let matriculaIds = [];
   if (plan.kind === 'solo_matricula' || plan.kind === 'mixto') {
-    matriculaIds = await fetchIdsPrimeraMatricula(client, {
-      fechaInicio,
-      fechaFin,
+    const piezas = plan.rangos?.length ? plan.rangos : [{ fechaInicio, fechaFin }];
+    const listas = await Promise.all(piezas.map((rango) => fetchIdsPrimeraMatricula(client, {
+      fechaInicio: rango.fechaInicio,
+      fechaFin: rango.fechaFin,
       exclusiveEnd: false,
-    });
+    })));
+    matriculaIds = [...new Set(listas.flat())];
   }
   return { plan, matriculaIds };
 }

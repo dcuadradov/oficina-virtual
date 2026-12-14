@@ -9,6 +9,8 @@
  * Creación (created_at del lead) y el resto de etapas no pasan por aquí.
  */
 
+import { aplicarRangosEnQuery } from './components/Informe/informeFiltros.js';
+
 export const ETAPA_MATRICULA = 'Matrícula';
 export const ID_SIN_COINCIDENCIA = '__no_match__';
 
@@ -42,26 +44,39 @@ export function idsPrimeraEntradaEnRango(historialEnRango, historialAnterior) {
   return ids;
 }
 
+function rangosDelPlan({ fechaInicio, fechaFin, rangos }) {
+  if (Array.isArray(rangos) && rangos.length) return rangos;
+  if (fechaInicio && fechaFin) return [{ fechaInicio, fechaFin }];
+  return [];
+}
+
 export function planFechaGestion({
   dateFilterField,
   fechaInicio,
   fechaFin,
+  rangos,
   activeEtapas = [],
 }) {
-  if (!fechaInicio || !fechaFin) return { kind: 'none' };
+  const lista = rangosDelPlan({ fechaInicio, fechaFin, rangos });
+  if (!lista.length) return { kind: 'none' };
+  const base = {
+    fechaInicio: lista[0].fechaInicio,
+    fechaFin: lista[lista.length - 1].fechaFin,
+    rangos: lista,
+  };
   if (dateFilterField !== 'updated_at') {
-    return { kind: 'campo', field: dateFilterField, fechaInicio, fechaFin };
+    return { kind: 'campo', field: dateFilterField, ...base };
   }
   const etapas = activeEtapas || [];
   const incluyeMatricula = etapas.length === 0 || etapas.includes(ETAPA_MATRICULA);
   const incluyeOtras = etapas.length === 0 || etapas.some((e) => e !== ETAPA_MATRICULA);
   if (!incluyeMatricula) {
-    return { kind: 'campo', field: 'updated_at', fechaInicio, fechaFin };
+    return { kind: 'campo', field: 'updated_at', ...base };
   }
   if (!incluyeOtras) {
-    return { kind: 'solo_matricula', fechaInicio, fechaFin };
+    return { kind: 'solo_matricula', ...base };
   }
-  return { kind: 'mixto', fechaInicio, fechaFin };
+  return { kind: 'mixto', ...base };
 }
 
 export function ramasDePlan(plan) {
@@ -71,17 +86,18 @@ export function ramasDePlan(plan) {
 export function aplicarPlanFechaAQuery(q, plan, { matriculaIds = [], rama = 'unica' } = {}) {
   if (!plan || plan.kind === 'none') return q;
   if (plan.kind === 'campo') {
-    return q.gte(plan.field, plan.fechaInicio).lte(plan.field, plan.fechaFin);
+    return aplicarRangosEnQuery(q, plan.field, plan.rangos);
   }
   const ids = matriculaIds.length > 0 ? matriculaIds : [ID_SIN_COINCIDENCIA];
   if (plan.kind === 'solo_matricula' || rama === 'matricula') {
     return q.eq('etapa_funnel', ETAPA_MATRICULA).in('card_id', ids);
   }
   if (rama === 'otras') {
-    return q
-      .neq('etapa_funnel', ETAPA_MATRICULA)
-      .gte('updated_at', plan.fechaInicio)
-      .lte('updated_at', plan.fechaFin);
+    return aplicarRangosEnQuery(
+      q.neq('etapa_funnel', ETAPA_MATRICULA),
+      'updated_at',
+      plan.rangos,
+    );
   }
   return q;
 }

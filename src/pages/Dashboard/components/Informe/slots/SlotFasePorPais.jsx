@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../../../../supabaseClient';
+import { instanteEnRangos } from '../../../../../utils/fechaSeleccion';
 import { applyLeadFilters, tieneFiltrosDeAtributo } from '../informeFiltros';
 import { agregarPorPaisYDia, agregarPorPaisYMes, buildDayList } from '../paisPorDia';
 import PaisPorDiaChart from '../PaisPorDiaChart';
@@ -27,10 +28,13 @@ async function fetchFaseRows({ rango, filtros, nombreFase, cancelled }) {
     if (!data || data.length < PAGE_SIZE) keep = false;
     from += PAGE_SIZE;
   }
+  const filas = rango.rangos?.length > 1
+    ? histAcc.filter((row) => instanteEnRangos(row.created_at, rango.rangos))
+    : histAcc;
   if (cancelled()) return [];
 
   const firstByLead = new Map();
-  histAcc.forEach(({ lead_id, created_at }) => {
+  filas.forEach(({ lead_id, created_at }) => {
     if (!lead_id) return;
     if (!firstByLead.has(lead_id)) firstByLead.set(lead_id, created_at);
   });

@@ -33,7 +33,8 @@ import MetricasAsignaciones from './components/MetricasAsignaciones';
 import MetricasPerformance from './components/MetricasPerformance';
 import Informe from './components/Informe/Informe';
 import Contacto from './components/Contacto/Contacto';
-import { indexMonthConfigs, rangoDeMes } from './components/Informe/informeFiltros';
+import { indexMonthConfigs, parseInformeDates } from './components/Informe/informeFiltros';
+import { clicEnDia, comoLista, toggleEnLista } from '../../utils/fechaSeleccion';
 import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
 import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Copy, Phone } from 'lucide-react';
 
@@ -222,6 +223,7 @@ export default function Dashboard() {
     subTab: pitchAnalisisTab,
     rangeStart: pitchRange.rangeStart,
     rangeEnd: pitchRange.rangeEnd,
+    intervalos: pitchRange.intervalos,
     esSetter,
     userEmail,
   });
@@ -229,6 +231,7 @@ export default function Dashboard() {
     enabled: agendamientoEnabled,
     rangeStart: pitchRange.rangeStart,
     rangeEnd: pitchRange.rangeEnd,
+    intervalos: pitchRange.intervalos,
     esSetter,
     userEmail,
   });
@@ -703,33 +706,9 @@ export default function Dashboard() {
   }, [fetchMonthConfigs]);
 
   // Parsear filtros de fecha (ajustados a zona horaria Colombia UTC-5)
-  const parseDateFilters = useCallback(() => {
-    let fechaInicio = null;
-    let fechaFin = null;
-
-    if (selectedDia) {
-      const [year, month, day] = selectedDia.split('-').map(Number);
-      const mananaDate = new Date(year, month - 1, day + 1);
-      const fechaManana = `${mananaDate.getFullYear()}-${String(mananaDate.getMonth() + 1).padStart(2, '0')}-${String(mananaDate.getDate()).padStart(2, '0')}`;
-      
-      fechaInicio = `${selectedDia} 05:00:00+00`;
-      fechaFin = `${fechaManana} 05:00:00+00`;
-    } else if (selectedPeriodo) {
-      const [inicio, fin] = selectedPeriodo.split('_');
-      const [yearFin, monthFin, dayFin] = fin.split('-').map(Number);
-      const finMasUno = new Date(yearFin, monthFin - 1, dayFin + 1);
-      const fechaFinMasUno = `${finMasUno.getFullYear()}-${String(finMasUno.getMonth() + 1).padStart(2, '0')}-${String(finMasUno.getDate()).padStart(2, '0')}`;
-      
-      fechaInicio = `${inicio} 05:00:00+00`;
-      fechaFin = `${fechaFinMasUno} 05:00:00+00`;
-    } else if (selectedMes) {
-      const rango = rangoDeMes(monthConfigs, selectedMes);
-      fechaInicio = rango?.fechaInicio ?? null;
-      fechaFin = rango?.fechaFin ?? null;
-    }
-
-    return { fechaInicio, fechaFin };
-  }, [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
+  const parseDateFilters = useCallback(() => (
+    parseInformeDates({ selectedDia, selectedPeriodo, selectedMes, monthConfigs })
+  ), [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
 
   // Países del desplegable, con conteo. Usa los mismos filtros que la tabla
   // excepto el propio país, para que la lista se achique con fuente, comercial,
@@ -746,7 +725,7 @@ export default function Dashboard() {
     };
 
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { fechaInicio, fechaFin, rangos } = parseDateFilters();
 
       if (filtroNuevosLeads && nuevosLeadsCardIds.length === 0) {
         publicar([]);
@@ -773,6 +752,7 @@ export default function Dashboard() {
         dateFilterField,
         fechaInicio,
         fechaFin,
+        rangos,
         activeEtapas,
       });
       if (fetchId !== paisFetchId.current) return;
@@ -851,7 +831,7 @@ export default function Dashboard() {
     if (esSetter && fasesSetter === null) return empty;
 
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { fechaInicio, fechaFin, rangos } = parseDateFilters();
 
       if (filtroNuevosLeads && nuevosLeadsCardIds.length === 0) return empty;
 
@@ -872,6 +852,7 @@ export default function Dashboard() {
         dateFilterField,
         fechaInicio,
         fechaFin,
+        rangos,
         activeEtapas,
       });
       if (fetchId !== copyFetchId.current) return empty;
@@ -1042,7 +1023,7 @@ export default function Dashboard() {
     if (esSetter && fasesSetter === null) return; // aún no cargan las fases del setter
 
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { fechaInicio, fechaFin, rangos } = parseDateFilters();
 
       if (filtroNuevosLeads && nuevosLeadsCardIds.length === 0) {
         setStatsData({ total: 0, porEstado: {}, porEtapa: {} });
@@ -1060,6 +1041,7 @@ export default function Dashboard() {
         dateFilterField,
         fechaInicio,
         fechaFin,
+        rangos,
         activeEtapas: [],
       });
 
@@ -1188,7 +1170,7 @@ export default function Dashboard() {
       if (!silent) setLoading(true);
       if (silent) setIsRefreshing(true);
 
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { fechaInicio, fechaFin, rangos } = parseDateFilters();
 
       // Pre-fetch: IDs de leads con categoría seleccionada
       let cardIdsConCategoria = null;
@@ -1215,6 +1197,7 @@ export default function Dashboard() {
         dateFilterField,
         fechaInicio,
         fechaFin,
+        rangos,
         activeEtapas,
       });
 
@@ -1533,23 +1516,27 @@ export default function Dashboard() {
   };
 
   const handleMesChange = (mes) => {
-    setSelectedMes(mes);
-    setSelectedPeriodo(null); // Limpiar periodo cuando se selecciona mes
-    setSelectedDia(null); // Limpiar día cuando se selecciona mes
+    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
+    setSelectedPeriodo(null);
+    setSelectedDia(null);
     setCurrentPage(0);
   };
 
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo(periodo);
-    setSelectedMes(null); // Limpiar mes cuando se selecciona periodo
-    setSelectedDia(null); // Limpiar día cuando se selecciona periodo
+    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
+    setSelectedMes(null);
+    setSelectedDia(null);
     setCurrentPage(0);
   };
 
   const handleDiaChange = (dia) => {
-    setSelectedDia(dia);
-    setSelectedMes(null); // Limpiar mes cuando se selecciona día
-    setSelectedPeriodo(null); // Limpiar periodo cuando se selecciona día
+    setSelectedDia((prev) => {
+      if (dia == null) return null;
+      if (typeof dia === 'object') return dia;
+      return clicEnDia(prev, dia);
+    });
+    setSelectedMes(null);
+    setSelectedPeriodo(null);
     setCurrentPage(0);
   };
 
@@ -1769,8 +1756,16 @@ export default function Dashboard() {
                       {searchQuery && <span className="text-slate-400"> • Búsqueda: "{searchQuery}"</span>}
                       {selectedComercial && <span className="text-slate-400"> • {comerciales.find(c => c.email === selectedComercial)?.nombre || selectedComercial}</span>}
                       {activeEtapas.length > 0 && <span className="text-slate-400"> • {activeEtapas.length} etapa{activeEtapas.length > 1 ? 's' : ''} seleccionada{activeEtapas.length > 1 ? 's' : ''}</span>}
-                      {selectedMes && <span className="text-slate-400"> • Mes seleccionado</span>}
-                      {selectedPeriodo && <span className="text-slate-400"> • Periodo seleccionado</span>}
+                      {comoLista(selectedMes).length > 0 && (
+                        <span className="text-slate-400">
+                          {comoLista(selectedMes).length > 1 ? ` • ${comoLista(selectedMes).length} meses` : ' • Mes seleccionado'}
+                        </span>
+                      )}
+                      {comoLista(selectedPeriodo).length > 0 && (
+                        <span className="text-slate-400">
+                          {comoLista(selectedPeriodo).length > 1 ? ` • ${comoLista(selectedPeriodo).length} periodos` : ' • Periodo seleccionado'}
+                        </span>
+                      )}
                       {selectedDia && <span className="text-slate-400"> • Día seleccionado</span>}
                       {selectedCategoria && <span className="text-slate-400"> • Categoría: {selectedCategoria}</span>}
                       {selectedTag.length > 0 && <span className="text-slate-400"> • Tags: {selectedTag.join(', ')}</span>}
@@ -1899,6 +1894,7 @@ export default function Dashboard() {
                   <PitchDimFilters
                     rangeStart={pitchRange.rangeStart}
                     rangeEnd={pitchRange.rangeEnd}
+                    intervalos={pitchRange.intervalos}
                     selectedComercial={selectedComercial}
                     userEmail={userEmail}
                     puedeVerTodos={puedeVerTodos}
@@ -1961,6 +1957,7 @@ export default function Dashboard() {
                   <PitchKpis
                     rangeStart={pitchRange.rangeStart}
                     rangeEnd={pitchRange.rangeEnd}
+                    intervalos={pitchRange.intervalos}
                     selectedComercial={selectedComercial}
                     userEmail={userEmail}
                     puedeVerTodos={puedeVerTodos}

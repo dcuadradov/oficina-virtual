@@ -1,3 +1,5 @@
+import { comoLista, normalizarDia } from './fechaSeleccion.js';
+
 // Utilidades compartidas para resolver el rango de fechas de Mis Pitch
 // (calendario y KPIs) a partir de los dropdowns mes/periodo/día.
 
@@ -49,10 +51,67 @@ export function periodoComercialActual(now = new Date()) {
   };
 }
 
+function boundsMes(mesKey, monthConfigs) {
+  const cfg = monthConfigs?.[mesKey];
+  const [yStr, mStr] = String(mesKey).split('-');
+  const año = parseInt(yStr, 10);
+  const mes = parseInt(mStr, 10);
+  if (cfg?.fecha_inicio) {
+    return {
+      start: parseLocalDate(cfg.fecha_inicio),
+      end: cfg.fecha_fin ? parseLocalDate(cfg.fecha_fin) : new Date(),
+    };
+  }
+  return {
+    start: new Date(año, mes - 1, 1),
+    end: new Date(año, mes, 0),
+  };
+}
+
+function fusionarIntervalos(intervalos) {
+  const sorted = [...intervalos]
+    .filter((item) => item?.start && item?.end)
+    .sort((a, b) => a.start - b.start);
+  const out = [];
+  for (const item of sorted) {
+    const prev = out[out.length - 1];
+    const start = new Date(item.start);
+    const end = new Date(item.end);
+    if (!prev || start > addDays(prev.end, 1)) {
+      out.push({ start, end });
+    } else if (end > prev.end) {
+      prev.end = end;
+    }
+  }
+  return out;
+}
+
+function empaquetar(viewMode, intervalos) {
+  const lista = intervalos.length ? intervalos : [];
+  if (!lista.length) return null;
+  return {
+    viewMode,
+    rangeStart: lista[0].start,
+    rangeEnd: lista[lista.length - 1].end,
+    intervalos: lista,
+  };
+}
+
+export function pitchCaeEnRango(date, intervalos) {
+  if (!date || !intervalos?.length) return false;
+  const iso = toFechaISOLocal(date instanceof Date ? date : new Date(date));
+  return intervalos.some((rango) => {
+    const inicio = toFechaISOLocal(rango.start);
+    const fin = toFechaISOLocal(rango.end);
+    return iso >= inicio && iso <= fin;
+  });
+}
+
 /**
  * Resuelve el rango activo a partir de los dropdowns del Dashboard.
  * Prioridad: día > periodo > mes > (default: periodo actual martes-a-lunes).
- * Retorna { viewMode, rangeStart, rangeEnd } con Date locales (00:00).
+ * Retorna { viewMode, rangeStart, rangeEnd, intervalos } con Date locales (00:00).
+ * Varios meses o periodos dejan un intervalo por tramo: un hueco no entra.
  */
 export function resolvePitchRange({
   selectedDia = null,
@@ -60,37 +119,27 @@ export function resolvePitchRange({
   selectedMes = null,
   monthConfigs = {},
 } = {}) {
-  if (selectedDia) {
-    const start = parseLocalDate(selectedDia);
-    return { viewMode: 'day', rangeStart: start, rangeEnd: start };
+  const dia = normalizarDia(selectedDia);
+  if (dia?.start) {
+    const start = parseLocalDate(dia.start);
+    const end = parseLocalDate(dia.end || dia.start);
+    return empaquetar(dia.start === (dia.end || dia.start) ? 'day' : 'period', [{ start, end }]);
   }
-  if (selectedPeriodo) {
-    const [ini, fin] = selectedPeriodo.split('_');
-    return {
-      viewMode: 'period',
-      rangeStart: parseLocalDate(ini),
-      rangeEnd: parseLocalDate(fin),
-    };
+  const periodos = comoLista(selectedPeriodo);
+  if (periodos.length) {
+    const intervalos = fusionarIntervalos(periodos.map((valor) => {
+      const [ini, fin] = String(valor).split('_');
+      return { start: parseLocalDate(ini), end: parseLocalDate(fin) };
+    }));
+    return empaquetar('period', intervalos);
   }
-  if (selectedMes) {
-    const cfg = monthConfigs?.[selectedMes];
-    const [yStr, mStr] = selectedMes.split('-');
-    const año = parseInt(yStr, 10);
-    const mes = parseInt(mStr, 10);
-    let start, end;
-    if (cfg?.fecha_inicio) {
-      start = parseLocalDate(cfg.fecha_inicio);
-      end = cfg.fecha_fin ? parseLocalDate(cfg.fecha_fin) : new Date();
-    } else {
-      start = new Date(año, mes - 1, 1);
-      end = new Date(año, mes, 0);
-    }
-    return { viewMode: 'month', rangeStart: start, rangeEnd: end };
+  const meses = comoLista(selectedMes);
+  if (meses.length) {
+    return empaquetar('month', fusionarIntervalos(meses.map((mes) => boundsMes(mes, monthConfigs))));
   }
-  // Default: periodo actual (martes-a-lunes que contiene hoy)
   const start = getTuesdayWeekStart(new Date());
   const end = addDays(start, 6);
-  return { viewMode: 'period', rangeStart: start, rangeEnd: end };
+  return empaquetar('period', [{ start, end }]);
 }
 
 export const MONTH_LABELS = [

@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { supabase } from '../../../../../supabaseClient';
 import { MATRICULAS_HISTORICAS, MESES_CORTOS, MESES_LARGOS } from '../data/leadsHistoricos';
-import { applyLeadFilters, rangoDeMes } from '../informeFiltros';
+import { applyLeadFilters, indiceMesMasAlto, rangoDeMes } from '../informeFiltros';
 
 const COLORS = {
   2024: '#cbd5e1', // slate-300
@@ -17,11 +17,7 @@ export default function Slot06_MatriculasMes({ selectedMes, monthConfigs, filtro
   const [matriculas2026Dynamic, setMatriculas2026Dynamic] = useState({});
   const [loading, setLoading] = useState(false);
 
-  const selectedMonthIdx = useMemo(() => {
-    if (!selectedMes) return null;
-    const [, mm] = selectedMes.split('-');
-    return parseInt(mm, 10) - 1;
-  }, [selectedMes]);
+  const selectedMonthIdx = useMemo(() => indiceMesMasAlto(selectedMes), [selectedMes]);
 
   const lastMonth2026 = useMemo(() => {
     if (selectedMonthIdx !== null) return selectedMonthIdx;

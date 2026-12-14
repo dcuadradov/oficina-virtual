@@ -4,6 +4,7 @@ import { getCountryFlag } from '../../../utils/countryFlags';
 import { filtrarPaises, formatoConteoLeads } from '../paisFilter';
 import { filtrarCategoriasSeguimiento } from '../categoriaFilter';
 import { toFechaISOLocal } from '../../../utils/pitchRange';
+import { comoLista, normalizarDia } from '../../../utils/fechaSeleccion';
 import StickyFiltersHost from './StickyFiltersHost';
 import FilterPanel from './FilterPanel';
 
@@ -402,27 +403,48 @@ const DashboardFilters = ({
   // Obtener label del comercial seleccionado
   const selectedComercialLabel = comerciales.find(c => c.email === selectedComercial)?.nombre || 'Todos los comerciales';
   
-  // Obtener label del mes seleccionado
-  const selectedMesLabel = monthOptions.find(m => m.value === selectedMes)?.label || 'Todos los meses';
-  
-  const periodoEfectivo = selectedPeriodo
-    || (!selectedMes && !selectedDia && periodoImplicito?.value)
-    || null;
-  const selectedPeriodoLabel = periodOptions.find(p => p.value === periodoEfectivo)?.label
-    || (periodoEfectivo ? periodoImplicito?.label : null)
-    || 'Todos los periodos';
-  const esPeriodoActual = Boolean(currentPeriod && periodoEfectivo === currentPeriod.value);
-  
-  // Obtener label del día seleccionado
-  const selectedDiaLabel = useMemo(() => {
-    if (!selectedDia) return 'Todos los días';
-    const date = new Date(selectedDia + 'T12:00:00');
-    return date.toLocaleDateString('es-ES', { 
-      weekday: 'short', 
-      day: 'numeric', 
-      month: 'short' 
-    });
-  }, [selectedDia]);
+  const mesesMarcados = comoLista(selectedMes);
+  const periodosMarcados = comoLista(selectedPeriodo);
+  const diaSel = normalizarDia(selectedDia);
+
+  const etiquetaCorta = (opciones, marcados, vacio, unidad) => {
+    if (!marcados.length) return vacio;
+    if (marcados.length === 1) return opciones.find((opcion) => opcion.value === marcados[0])?.label || marcados[0];
+    if (marcados.length <= 3) {
+      return marcados.map((valor) => {
+        const opcion = opciones.find((item) => item.value === valor);
+        return opcion ? opcion.label.split(' ')[0].slice(0, 3) : valor;
+      }).join(', ');
+    }
+    return `${marcados.length} ${unidad}`;
+  };
+
+  const selectedMesLabel = etiquetaCorta(monthOptions, mesesMarcados, 'Todos los meses', 'meses');
+
+  const periodoEfectivo = periodosMarcados.length
+    ? periodosMarcados[0]
+    : (!mesesMarcados.length && !diaSel && periodoImplicito?.value) || null;
+  const selectedPeriodoLabel = periodosMarcados.length > 1
+    ? `${periodosMarcados.length} periodos`
+    : periodosMarcados.length === 1
+    ? (periodOptions.find((p) => p.value === periodosMarcados[0])?.label || periodosMarcados[0])
+    : (periodOptions.find((p) => p.value === periodoEfectivo)?.label
+      || (periodoEfectivo ? periodoImplicito?.label : null)
+      || 'Todos los periodos');
+  const esPeriodoActual = Boolean(
+    currentPeriod && (periodosMarcados.length ? periodosMarcados.includes(currentPeriod.value) : periodoEfectivo === currentPeriod.value),
+  );
+
+  const fmtDia = (iso, conSemana) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-ES', {
+    weekday: conSemana ? 'short' : undefined,
+    day: 'numeric',
+    month: 'short',
+  });
+  const selectedDiaLabel = !diaSel
+    ? 'Todos los días'
+    : diaSel.start === diaSel.end
+      ? fmtDia(diaSel.start, true)
+      : `${fmtDia(diaSel.start, false)} – ${fmtDia(diaSel.end, false)}`;
 
   // Generar días del calendario
   const calendarDays = useMemo(() => {
@@ -487,18 +509,18 @@ const DashboardFilters = ({
     return date > today;
   };
 
-  // Verificar si una fecha es la seleccionada
-  const isSelectedDate = (date) => {
-    if (!selectedDia) return false;
-    const selected = new Date(selectedDia + 'T12:00:00');
-    return date.getDate() === selected.getDate() && 
-           date.getMonth() === selected.getMonth() && 
-           date.getFullYear() === selected.getFullYear();
+  const formatDateValue = (date) => (
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  );
+  const esDiaMarcado = (date) => {
+    if (!diaSel) return false;
+    const iso = formatDateValue(date);
+    return iso === diaSel.start || iso === diaSel.end;
   };
-
-  // Formatear fecha para el value
-  const formatDateValue = (date) => {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const esDiaEnRango = (date) => {
+    if (!diaSel || diaSel.esperando || diaSel.start === diaSel.end) return false;
+    const iso = formatDateValue(date);
+    return iso > diaSel.start && iso < diaSel.end;
   };
 
   // Config month calendar helpers
@@ -845,11 +867,11 @@ const DashboardFilters = ({
               setPeriodoOpen(false);
               setPaisOpen(false);
             }}
-            title={monthConfigs[selectedMes]?.fecha_inicio
-              ? `${monthConfigs[selectedMes].fecha_inicio} → ${monthConfigs[selectedMes].fecha_fin || 'hoy'}`
+            title={mesesMarcados.length === 1 && monthConfigs[mesesMarcados[0]]?.fecha_inicio
+              ? `${monthConfigs[mesesMarcados[0]].fecha_inicio} → ${monthConfigs[mesesMarcados[0]].fecha_fin || 'hoy'}`
               : undefined}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border ${
-              selectedMes
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border whitespace-nowrap ${
+              mesesMarcados.length
                 ? 'bg-[#1717AF] text-white border-[#1717AF] shadow-md shadow-[#1717AF]/20'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]'
             }`}
@@ -857,7 +879,7 @@ const DashboardFilters = ({
             <Calendar size={16} />
             <span>{selectedMesLabel}</span>
             <ChevronDown size={14} className={`transition-transform duration-200 ${mesOpen ? 'rotate-180' : ''}`} />
-            {selectedMes && (
+            {mesesMarcados.length > 0 && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -878,7 +900,7 @@ const DashboardFilters = ({
                   setMesOpen(false);
               }}
                 className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                  !selectedMes 
+                  mesesMarcados.length === 0
                     ? 'bg-[#1717AF]/10 text-[#1717AF] font-medium' 
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
@@ -889,22 +911,23 @@ const DashboardFilters = ({
               {monthOptions.map((month) => {
                 const isCurrentMonth = month.value === currentMonth;
                 const hasConfig = !!monthConfigs[month.value];
+                const marcado = mesesMarcados.includes(month.value);
                 return (
                   <div
                     key={month.value}
                     className={`flex items-center justify-between px-4 py-2.5 text-sm transition-colors ${
-                      selectedMes === month.value
+                      marcado
                         ? 'bg-[#1717AF]/10 text-[#1717AF] font-medium'
                         : 'text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    <button
-                      onClick={() => {
-                        onMesChange(month.value);
-                        setMesOpen(false);
-                      }}
-                      className="flex-1 text-left flex items-center gap-2"
-                    >
+                    <label className="flex-1 text-left flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={() => onMesChange(month.value)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#1717AF] focus:ring-[#1717AF]"
+                      />
                       <span>{month.label}</span>
                       {isCurrentMonth && (
                         <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
@@ -914,7 +937,7 @@ const DashboardFilters = ({
                       {hasConfig && (
                         <span className="w-1.5 h-1.5 rounded-full bg-[#1717AF]" title="Rango personalizado" />
                       )}
-                    </button>
+                    </label>
                     {puedeVerTodos && onSaveMonthConfig && (
                       <button
                         onClick={(e) => {
@@ -946,7 +969,7 @@ const DashboardFilters = ({
               setMesOpen(false);
               setPaisOpen(false);
             }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border whitespace-nowrap ${
               periodoEfectivo
                 ? 'bg-[#1717AF] text-white border-[#1717AF] shadow-md shadow-[#1717AF]/20'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]'
@@ -960,7 +983,7 @@ const DashboardFilters = ({
               </span>
             )}
             <ChevronDown size={14} className={`transition-transform duration-200 ${periodoOpen ? 'rotate-180' : ''}`} />
-            {selectedPeriodo && (
+            {periodosMarcados.length > 0 && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -998,26 +1021,32 @@ const DashboardFilters = ({
                   </div>
                   {periodOptions.filter(p => p.year === year).map((period) => {
                     const isCurrent = currentPeriod?.value === period.value;
+                    const marcado = periodosMarcados.includes(period.value)
+                      || (periodosMarcados.length === 0 && periodoEfectivo === period.value);
                     return (
-                      <button
+                      <label
                         key={period.value}
-                        onClick={() => {
-                          onPeriodoChange(period.value);
-                          setPeriodoOpen(false);
-                        }}
-                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
-                          periodoEfectivo === period.value
+                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                          marcado
                             ? 'bg-[#1717AF]/10 text-[#1717AF] font-medium'
                             : 'text-slate-600 hover:bg-slate-50'
                         }`}
                       >
-                        <span>{period.label}</span>
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={marcado}
+                            onChange={() => onPeriodoChange(period.value)}
+                            className="h-4 w-4 rounded border-slate-300 text-[#1717AF] focus:ring-[#1717AF]"
+                          />
+                          <span>{period.label}</span>
+                        </span>
                         {isCurrent && (
                           <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
                             Actual
                           </span>
                         )}
-                      </button>
+                      </label>
                     );
                   })}
                 </div>
@@ -1039,14 +1068,14 @@ const DashboardFilters = ({
               setPeriodoOpen(false);
               setPaisOpen(false);
               // Resetear calendario al mes actual o al mes del día seleccionado
-              if (selectedDia) {
-                setCalendarMonth(new Date(selectedDia + 'T12:00:00'));
+              if (diaSel?.start) {
+                setCalendarMonth(new Date(`${diaSel.start}T12:00:00`));
               } else {
                 setCalendarMonth(new Date());
               }
             }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border ${
-              selectedDia
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border whitespace-nowrap ${
+              diaSel
                 ? 'bg-[#1717AF] text-white border-[#1717AF] shadow-md shadow-[#1717AF]/20'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]'
             }`}
@@ -1116,7 +1145,8 @@ const DashboardFilters = ({
               <div className="grid grid-cols-7 gap-1">
                 {calendarDays.map((dayInfo, index) => {
                   const isFuture = isFutureDate(dayInfo.date);
-                  const isSelected = isSelectedDate(dayInfo.date);
+                  const isSelected = esDiaMarcado(dayInfo.date);
+                  const inRange = esDiaEnRango(dayInfo.date);
                   const isTodayDate = isToday(dayInfo.date);
                   
                   return (
@@ -1125,8 +1155,9 @@ const DashboardFilters = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (!isFuture && dayInfo.isCurrentMonth) {
+                          const completa = Boolean(diaSel?.esperando);
                           onDiaChange(formatDateValue(dayInfo.date));
-                          setDiaOpen(false);
+                          if (completa) setDiaOpen(false);
                         }
                       }}
                       disabled={isFuture || !dayInfo.isCurrentMonth}
@@ -1134,8 +1165,9 @@ const DashboardFilters = ({
                         w-8 h-8 rounded-lg text-sm font-medium transition-all duration-200
                         ${!dayInfo.isCurrentMonth ? 'text-slate-300 cursor-not-allowed' : ''}
                         ${isFuture && dayInfo.isCurrentMonth ? 'text-slate-300 cursor-not-allowed' : ''}
-                        ${dayInfo.isCurrentMonth && !isFuture && !isSelected && !isTodayDate ? 'text-slate-700 hover:bg-slate-100' : ''}
+                        ${dayInfo.isCurrentMonth && !isFuture && !isSelected && !inRange && !isTodayDate ? 'text-slate-700 hover:bg-slate-100' : ''}
                         ${isTodayDate && !isSelected ? 'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-300' : ''}
+                        ${inRange ? 'bg-[#1717AF]/15 text-[#1717AF]' : ''}
                         ${isSelected ? 'bg-[#1717AF] text-white shadow-md shadow-[#1717AF]/30' : ''}
                       `}
                     >
@@ -1144,6 +1176,11 @@ const DashboardFilters = ({
                   );
                 })}
               </div>
+              <p className="mt-2 text-[11px] leading-snug text-slate-400">
+                {diaSel?.esperando
+                  ? 'Elige el último día. Si vuelves a marcar el mismo, queda solo ese día.'
+                  : 'Dos clics arman el rango. Dos clics en el mismo día traen solo ese día.'}
+              </p>
               
               {/* Botones de acción rápida */}
               <div className="flex gap-2 mt-3 pt-3 border-t border-slate-100">
@@ -1160,8 +1197,8 @@ const DashboardFilters = ({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    const today = new Date();
-                    onDiaChange(formatDateValue(today));
+                    const today = formatDateValue(new Date());
+                    onDiaChange({ start: today, end: today, esperando: false });
                     setDiaOpen(false);
                   }}
                   className="flex-1 py-2 text-xs font-medium text-[#1717AF] bg-[#1717AF]/10 hover:bg-[#1717AF]/20 rounded-lg transition-colors"
