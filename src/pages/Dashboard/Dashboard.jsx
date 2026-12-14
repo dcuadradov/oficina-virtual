@@ -34,6 +34,7 @@ import MetricasPerformance from './components/MetricasPerformance';
 import Informe from './components/Informe/Informe';
 import Contacto from './components/Contacto/Contacto';
 import { indexMonthConfigs, rangoDeMes } from './components/Informe/informeFiltros';
+import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
 import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Copy, Phone } from 'lucide-react';
 
 // Configuración de paginación
@@ -1638,72 +1639,54 @@ export default function Dashboard() {
           </div>
         ) : (
           <div className="space-y-6">
-            {/* 1. TABS PRINCIPALES */}
-            <div className="flex items-center gap-1 p-1.5 bg-slate-100 rounded-2xl w-fit">
-              <button
-                onClick={() => setActiveView('tabla')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-all ${
-                  activeView === 'tabla'
-                    ? 'bg-white text-[#1717AF] shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <Table size={18} />
-                Gestión
-              </button>
-              <button
-                onClick={() => setActiveView('pitch')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-all ${
-                  activeView === 'pitch'
-                    ? 'bg-white text-[#1717AF] shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <CalendarDays size={18} />
-                Mis Pitch
-              </button>
-              {!esSetter && (
+            {/* 1. TABS PRINCIPALES. En mobile la fila se desliza; la página no crece. */}
+            <div className={MAIN_TAB_SCROLLER}>
+              <div className={MAIN_TAB_ROW}>
                 <button
-                  onClick={() => {
-                    setActiveView('metricas');
-                    if (!puedeVerTodos) setMetricasSubTab('performance');
-                  }}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-all ${
-                    activeView === 'metricas'
-                      ? 'bg-white text-[#1717AF] shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  onClick={() => setActiveView('tabla')}
+                  className={mainTabClass(activeView === 'tabla')}
                 >
-                  <BarChart3 size={18} />
-                  Métricas
+                  <Table size={18} />
+                  Gestión
                 </button>
-              )}
-              {puedeVerTodos && (
                 <button
-                  onClick={() => setActiveView('informe')}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-all ${
-                    activeView === 'informe'
-                      ? 'bg-white text-[#1717AF] shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  onClick={() => setActiveView('pitch')}
+                  className={mainTabClass(activeView === 'pitch')}
                 >
-                  <FileBarChart2 size={18} />
-                  Informe
+                  <CalendarDays size={18} />
+                  Mis Pitch
                 </button>
-              )}
-              {!esSetter && (
-                <button
-                  onClick={() => setActiveView('contacto')}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-all ${
-                    activeView === 'contacto'
-                      ? 'bg-white text-[#1717AF] shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  <Phone size={18} />
-                  Contacto
-                </button>
-              )}
+                {!esSetter && (
+                  <button
+                    onClick={() => {
+                      setActiveView('metricas');
+                      if (!puedeVerTodos) setMetricasSubTab('performance');
+                    }}
+                    className={mainTabClass(activeView === 'metricas')}
+                  >
+                    <BarChart3 size={18} />
+                    Métricas
+                  </button>
+                )}
+                {puedeVerTodos && (
+                  <button
+                    onClick={() => setActiveView('informe')}
+                    className={mainTabClass(activeView === 'informe')}
+                  >
+                    <FileBarChart2 size={18} />
+                    Informe
+                  </button>
+                )}
+                {!esSetter && (
+                  <button
+                    onClick={() => setActiveView('contacto')}
+                    className={mainTabClass(activeView === 'contacto')}
+                  >
+                    <Phone size={18} />
+                    Contacto
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* CONTENIDO SEGÚN TAB ACTIVO */}
