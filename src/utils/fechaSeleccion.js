@@ -17,6 +17,15 @@ export function toggleEnLista(actual, valor) {
   return next;
 }
 
+// Lo que queda marcado al pulsar Consultar: nada, uno, o varios.
+export function fijarLista(valor) {
+  if (valor == null) return null;
+  const lista = comoLista(valor);
+  if (lista.length === 0) return null;
+  if (lista.length === 1) return lista[0];
+  return lista;
+}
+
 export function normalizarDia(selectedDia) {
   if (!selectedDia) return null;
   if (typeof selectedDia === 'string') {

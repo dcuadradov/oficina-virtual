@@ -9,7 +9,7 @@ import Slot05_LeadsPorOcupacion from './slots/Slot05_LeadsPorOcupacion';
 import Slot06_MatriculasMes from './slots/Slot06_MatriculasMes';
 import Slot07_MatriculasPorOcupacion from './slots/Slot07_MatriculasPorOcupacion';
 import InformeFacetFilters from './InformeFacetFilters';
-import { clicEnDia, toggleEnLista } from '../../../../utils/fechaSeleccion';
+import { clicEnDia, fijarLista } from '../../../../utils/fechaSeleccion';
 import {
   applyLeadFilters,
   etiquetaDeRangos,
@@ -116,13 +116,13 @@ export default function Informe({
   }), [rango, dateFilterField, selectedPais, selectedComercial, selectedOcupacion, selectedLabel, selectedFuente, selectedSexo, selectedEdad]);
 
   const handleMesChange = (mes) => {
-    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
+    setSelectedMes(fijarLista(mes));
     setSelectedPeriodo(null);
     setSelectedDia(null);
   };
 
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
+    setSelectedPeriodo(fijarLista(periodo));
     setSelectedMes(null);
     setSelectedDia(null);
   };

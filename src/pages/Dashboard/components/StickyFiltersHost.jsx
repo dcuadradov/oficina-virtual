@@ -28,12 +28,12 @@ export default function StickyFiltersHost({ render, overlays = null }) {
     <>
       <div ref={sentinelRef} className="h-px w-full" aria-hidden />
       <div className={stuck ? 'invisible pointer-events-none' : undefined}>
-        {render('page')}
+        {render('page', !stuck)}
       </div>
       {stuck && slot && createPortal(
         <div className="border-t border-slate-200/60">
           <div className="max-w-7xl mx-auto px-6 py-2">
-            {render('header')}
+            {render('header', true)}
           </div>
         </div>,
         slot,

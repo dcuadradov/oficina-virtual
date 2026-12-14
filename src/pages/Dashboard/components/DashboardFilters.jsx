@@ -4,7 +4,7 @@ import { getCountryFlag } from '../../../utils/countryFlags';
 import { filtrarPaises, formatoConteoLeads } from '../paisFilter';
 import { filtrarCategoriasSeguimiento } from '../categoriaFilter';
 import { toFechaISOLocal } from '../../../utils/pitchRange';
-import { comoLista, normalizarDia } from '../../../utils/fechaSeleccion';
+import { comoLista, fijarLista, normalizarDia, toggleEnLista } from '../../../utils/fechaSeleccion';
 import StickyFiltersHost from './StickyFiltersHost';
 import FilterPanel from './FilterPanel';
 
@@ -203,9 +203,11 @@ const DashboardFilters = ({
 }) => {
   const filterAnchors = useRef(null);
   if (!filterAnchors.current) {
-    filterAnchors.current = Object.fromEntries(
-      ['mes', 'periodo', 'dia', 'comercial', 'categoria', 'tag', 'fuente', 'pais', 'referido', 'gestionWA'].map((key) => [key, { current: null }]),
-    );
+    const keys = ['mes', 'periodo', 'dia', 'comercial', 'categoria', 'tag', 'fuente', 'pais', 'referido', 'gestionWA'];
+    const make = () => Object.fromEntries(keys.map((key) => [key, { current: null }]));
+    // Página y header no pueden compartir el ref: al desmontar una copia,
+    // React deja el ref en null y el menú de la otra se esconde.
+    filterAnchors.current = { page: make(), header: make() };
   }
   const [comercialOpen, setComercialOpen] = useState(false);
   const [mesOpen, setMesOpen] = useState(false);
@@ -406,6 +408,16 @@ const DashboardFilters = ({
   const mesesMarcados = comoLista(selectedMes);
   const periodosMarcados = comoLista(selectedPeriodo);
   const diaSel = normalizarDia(selectedDia);
+  const [mesesPendientes, setMesesPendientes] = useState(mesesMarcados);
+  const [periodosPendientes, setPeriodosPendientes] = useState(periodosMarcados);
+
+  useEffect(() => {
+    if (mesOpen) setMesesPendientes(comoLista(selectedMes));
+  }, [mesOpen, selectedMes]);
+
+  useEffect(() => {
+    if (periodoOpen) setPeriodosPendientes(comoLista(selectedPeriodo));
+  }, [periodoOpen, selectedPeriodo]);
 
   const etiquetaCorta = (opciones, marcados, vacio, unidad) => {
     if (!marcados.length) return vacio;
@@ -737,7 +749,7 @@ const DashboardFilters = ({
     return (
       <div className="flex flex-wrap items-center gap-3">
         {showComercialFilter && comerciales.length > 0 && (
-          <div ref={filterAnchors.current.comercial} className="relative filter-dropdown">
+          <div ref={filterAnchors.current.page.comercial} className="relative filter-dropdown">
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -766,7 +778,7 @@ const DashboardFilters = ({
             </button>
             
             {comercialOpen && (
-              <FilterPanel anchorRef={filterAnchors.current.comercial} width={420} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-3 max-h-[480px] overflow-y-auto">
+              <FilterPanel anchorRef={filterAnchors.current.page.comercial} width={420} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-3 max-h-[480px] overflow-y-auto">
                 <div className="px-4 pb-3 border-b border-slate-100">
                   <h4 className="text-sm font-semibold text-slate-700">Configuración de Comerciales</h4>
                   <p className="text-xs text-slate-400 mt-0.5">Gestiona disponibilidad y performance</p>
@@ -820,7 +832,7 @@ const DashboardFilters = ({
           {renderMonthConfigModal()}
         </>
       )}
-      render={(location) => (
+      render={(location, active) => (
     <div className={`flex flex-col ${location === 'header' ? 'gap-2' : 'gap-3'}`}>
       {/* Fila 1: Búsqueda + Filtros de fecha. Una sola línea; se desliza. */}
       <div className={FILTER_ROW_SCROLL}>
@@ -858,7 +870,7 @@ const DashboardFilters = ({
 
       {/* Filtro de Mes */}
       {(
-        <div ref={filterAnchors.current.mes} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].mes} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -892,15 +904,17 @@ const DashboardFilters = ({
         )}
       </button>
       
-          {mesOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.mes} width={224} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 max-h-72 overflow-y-auto">
+          {mesOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].mes} width={224} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 flex flex-col overflow-hidden" style={{ maxHeight: '360px' }}>
+            <div className="overflow-y-auto">
             <button
               onClick={() => {
+                  setMesesPendientes([]);
                   onMesChange(null);
                   setMesOpen(false);
               }}
                 className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                  mesesMarcados.length === 0
+                  mesesPendientes.length === 0
                     ? 'bg-[#1717AF]/10 text-[#1717AF] font-medium' 
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
@@ -911,7 +925,7 @@ const DashboardFilters = ({
               {monthOptions.map((month) => {
                 const isCurrentMonth = month.value === currentMonth;
                 const hasConfig = !!monthConfigs[month.value];
-                const marcado = mesesMarcados.includes(month.value);
+                const marcado = mesesPendientes.includes(month.value);
                 return (
                   <div
                     key={month.value}
@@ -925,7 +939,7 @@ const DashboardFilters = ({
                       <input
                         type="checkbox"
                         checked={marcado}
-                        onChange={() => onMesChange(month.value)}
+                        onChange={() => setMesesPendientes((prev) => comoLista(toggleEnLista(prev, month.value)))}
                         className="h-4 w-4 rounded border-slate-300 text-[#1717AF] focus:ring-[#1717AF]"
                       />
                       <span>{month.label}</span>
@@ -953,6 +967,20 @@ const DashboardFilters = ({
                   </div>
                 );
               })}
+            </div>
+            <div className="px-3 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMesChange(fijarLista(mesesPendientes));
+                  setMesOpen(false);
+                }}
+                className="w-full py-2 rounded-xl text-sm font-semibold bg-[#1717AF] text-white hover:bg-[#1717AF]/90"
+              >
+                Consultar
+              </button>
+            </div>
             </FilterPanel>
           )}
         </div>
@@ -960,7 +988,7 @@ const DashboardFilters = ({
 
       {/* Filtro de Periodo (Martes a Martes) */}
       {(
-        <div ref={filterAnchors.current.periodo} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].periodo} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -996,15 +1024,17 @@ const DashboardFilters = ({
             )}
             </button>
             
-          {periodoOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.periodo} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 max-h-80 overflow-y-auto">
+          {periodoOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].periodo} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 flex flex-col overflow-hidden" style={{ maxHeight: '420px' }}>
+              <div className="overflow-y-auto">
               <button
                 onClick={() => {
+                  setPeriodosPendientes([]);
                   onPeriodoChange(null);
                   setPeriodoOpen(false);
                 }}
                 className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                  !periodoEfectivo
+                  periodosPendientes.length === 0
                     ? 'bg-[#1717AF]/10 text-[#1717AF] font-medium' 
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
@@ -1021,8 +1051,7 @@ const DashboardFilters = ({
                   </div>
                   {periodOptions.filter(p => p.year === year).map((period) => {
                     const isCurrent = currentPeriod?.value === period.value;
-                    const marcado = periodosMarcados.includes(period.value)
-                      || (periodosMarcados.length === 0 && periodoEfectivo === period.value);
+                    const marcado = periodosPendientes.includes(period.value);
                     return (
                       <label
                         key={period.value}
@@ -1036,7 +1065,7 @@ const DashboardFilters = ({
                           <input
                             type="checkbox"
                             checked={marcado}
-                            onChange={() => onPeriodoChange(period.value)}
+                            onChange={() => setPeriodosPendientes((prev) => comoLista(toggleEnLista(prev, period.value)))}
                             className="h-4 w-4 rounded border-slate-300 text-[#1717AF] focus:ring-[#1717AF]"
                           />
                           <span>{period.label}</span>
@@ -1051,6 +1080,20 @@ const DashboardFilters = ({
                   })}
                 </div>
             ))}
+              </div>
+              <div className="px-3 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPeriodoChange(fijarLista(periodosPendientes));
+                    setPeriodoOpen(false);
+                  }}
+                  className="w-full py-2 rounded-xl text-sm font-semibold bg-[#1717AF] text-white hover:bg-[#1717AF]/90"
+                >
+                  Consultar
+                </button>
+              </div>
           </FilterPanel>
           )}
         </div>
@@ -1058,7 +1101,7 @@ const DashboardFilters = ({
 
       {/* Filtro de Día con Calendario */}
       {(
-        <div ref={filterAnchors.current.dia} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].dia} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1096,8 +1139,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {diaOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.dia} width={288} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 p-4">
+          {diaOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].dia} width={288} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 p-4">
               {/* Header del calendario */}
               <div className="flex items-center justify-between mb-3">
                 <button
@@ -1258,7 +1301,7 @@ const DashboardFilters = ({
       <div className={FILTER_ROW}>
       {/* Filtro de Comercial (solo si tiene permiso) */}
       {showComercialFilter && comerciales.length > 0 && (
-        <div ref={filterAnchors.current.comercial} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].comercial} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1289,8 +1332,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {comercialOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.comercial} width={420} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-3 max-h-[480px] overflow-y-auto">
+          {comercialOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].comercial} width={420} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-3 max-h-[480px] overflow-y-auto">
               <div className="px-4 pb-3 border-b border-slate-100">
                 <h4 className="text-sm font-semibold text-slate-700">Configuración de Comerciales</h4>
                 <p className="text-xs text-slate-400 mt-0.5">Gestiona disponibilidad y performance</p>
@@ -1448,7 +1491,7 @@ const DashboardFilters = ({
 
       {/* Filtro de Categoría de Seguimiento */}
       {categorias.length > 0 && (
-        <div ref={filterAnchors.current.categoria} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].categoria} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1483,8 +1526,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {categoriaOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.categoria} width={288} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
+          {categoriaOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].categoria} width={288} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
               <div className="p-2 border-b border-slate-100">
                 <div className="relative">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1549,7 +1592,7 @@ const DashboardFilters = ({
 
       {/* Filtro por Tag (multi-select) */}
       {showTagFilter && tags.length > 0 && (
-        <div ref={filterAnchors.current.tag} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].tag} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1587,7 +1630,7 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {tagOpen && (() => {
+          {tagOpen && active && (() => {
             // En modo staged trabajamos contra pendingTags; en modo instant,
             // contra selectedTag (cada click llama onTagChange directamente).
             const currentTags = tagsStaged ? pendingTags : (selectedTag || []);
@@ -1620,7 +1663,7 @@ const DashboardFilters = ({
               preset.resolved.every(t => currentTags.includes(t));
 
             return (
-              <FilterPanel anchorRef={filterAnchors.current.tag} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 flex flex-col" style={{ maxHeight: '420px' }}>
+              <FilterPanel anchorRef={filterAnchors.current[location].tag} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 flex flex-col" style={{ maxHeight: '420px' }}>
                 {/* Atajos de selección rápida (presets) */}
                 {resolvedPresets.length > 0 ? (
                   <div className="px-3 py-2 border-b border-slate-100 flex flex-wrap gap-1.5">
@@ -1724,7 +1767,7 @@ const DashboardFilters = ({
 
       {/* Filtro por Fuente (multi-select) */}
       {showFuenteFilter && fuentes.length > 0 && (
-        <div ref={filterAnchors.current.fuente} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].fuente} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1762,8 +1805,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {fuenteOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.fuente} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 max-h-72 overflow-y-auto">
+          {fuenteOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].fuente} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2 max-h-72 overflow-y-auto">
               <button
                 onClick={() => onFuenteChange([])}
                 className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
@@ -1810,7 +1853,7 @@ const DashboardFilters = ({
 
       {/* Filtro por País (multi-select, solo Gestión) */}
       {showPaisFilter && onPaisChange && (
-        <div ref={filterAnchors.current.pais} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].pais} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1849,8 +1892,8 @@ const DashboardFilters = ({
             )}
           </button>
 
-          {paisOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.pais} width={320} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
+          {paisOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].pais} width={320} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
               <div className="p-2 border-b border-slate-100">
                 <div className="relative">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1925,7 +1968,7 @@ const DashboardFilters = ({
 
       {/* Filtro por Referido */}
       {showReferidoFilter && referidos.length > 0 && (
-        <div ref={filterAnchors.current.referido} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].referido} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1964,8 +2007,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {referidoOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.referido} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
+          {referidoOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].referido} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col overflow-hidden" style={{ maxHeight: '320px' }}>
               <div className="p-2 border-b border-slate-100">
                 <div className="relative">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -2028,7 +2071,7 @@ const DashboardFilters = ({
       
       {/* Filtro por Gestión WhatsApp */}
       {showGestionWAFilter && (
-        <div ref={filterAnchors.current.gestionWA} className="relative filter-dropdown">
+        <div ref={filterAnchors.current[location].gestionWA} className="relative filter-dropdown">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -2067,8 +2110,8 @@ const DashboardFilters = ({
             )}
           </button>
           
-          {gestionWAOpen && (
-            <FilterPanel anchorRef={filterAnchors.current.gestionWA} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2">
+          {gestionWAOpen && active && (
+            <FilterPanel anchorRef={filterAnchors.current[location].gestionWA} width={256} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 py-2">
               <button
                 onClick={() => {
                   onFiltroGestionWAChange(null);

@@ -11,7 +11,7 @@ import {
   parseInformeDates,
   rowMatchesInformeDims,
 } from '../Informe/informeFiltros';
-import { clicEnDia, fechaLocalEnRangos, toggleEnLista } from '../../../../utils/fechaSeleccion';
+import { clicEnDia, fechaLocalEnRangos, fijarLista } from '../../../../utils/fechaSeleccion';
 import { periodoComercialActual } from '../../../../utils/pitchRange';
 import ContactoCanalBars from './ContactoCanalBars';
 import ContactoCohorteFilter from './ContactoCohorteFilter';
@@ -385,12 +385,12 @@ export default function Contacto({
   );
 
   const handleMesChange = (mes) => {
-    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
+    setSelectedMes(fijarLista(mes));
     setSelectedPeriodo(null);
     setSelectedDia(null);
   };
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
+    setSelectedPeriodo(fijarLista(periodo));
     setSelectedMes(null);
     setSelectedDia(null);
   };
