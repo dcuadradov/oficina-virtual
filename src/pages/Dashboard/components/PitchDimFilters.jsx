@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import FilterPanel from './FilterPanel';
 import { supabase } from '../../../supabaseClient';
 import { ChevronDown, Check, Search, Briefcase, Users, Cake, MapPin, Globe, X } from 'lucide-react';
 import { applyPitchScopeFilter } from '../../../utils/pitchScopeFilter';
@@ -71,6 +72,11 @@ export default function PitchDimFilters({
   const [openKey, setOpenKey] = useState(null);
   const [pending, setPending] = useState([]); // selección staged del dropdown abierto
   const [search, setSearch] = useState('');
+  const anchorBoxes = useRef({});
+  const anchorFor = (key) => {
+    if (!anchorBoxes.current[key]) anchorBoxes.current[key] = { current: null };
+    return anchorBoxes.current[key];
+  };
 
   // Carga los pitches en scope (misma lógica que PitchKpis/PitchCalendar).
   // En modo controlado (externalRows) se omite por completo.
@@ -195,7 +201,7 @@ export default function PitchDimFilters({
         const toggleAll = () => setPending(allSelected ? [] : allValues);
 
         return (
-          <div key={dim.key} className="relative pitch-dim-filter">
+          <div key={dim.key} ref={anchorFor(dim.key)} className="relative pitch-dim-filter">
             <button
               type="button"
               onClick={() => openDropdown(dim.key)}
@@ -223,7 +229,7 @@ export default function PitchDimFilters({
             </button>
 
             {isOpen && (
-              <div className="absolute top-full left-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 flex flex-col" style={{ maxHeight: '440px' }}>
+              <FilterPanel anchorRef={anchorFor(dim.key)} width={288} className="pitch-dim-filter bg-white rounded-2xl shadow-xl border border-slate-200 py-2 flex flex-col" style={{ maxHeight: '440px' }}>
                 {/* Buscador */}
                 <div className="px-3 pb-2 border-b border-slate-100">
                   <div className="relative">
@@ -300,7 +306,7 @@ export default function PitchDimFilters({
                     Filtrar
                   </button>
                 </div>
-              </div>
+              </FilterPanel>
             )}
           </div>
         );

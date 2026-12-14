@@ -265,6 +265,7 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 ## 16. Quién ve qué
 
 - En el celular, la fila de pestañas del tablero (Gestión, Mis Pitch y las que le toquen al rol) se desliza de lado. Las que no caben se alcanzan deslizando esa fila, y el resto de la página no se ensancha. En el computador se ven todas juntas.
+- En el celular, los filtros de debajo de esas pestañas también quedan en una sola línea que se desliza, para que la tabla siga teniendo sitio. Al bajar por la página, esos filtros se suben al encabezado. En el computador se acomodan en sus filas.
 
 | Rol | Alcance |
 |-----|---------|
