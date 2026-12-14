@@ -9,10 +9,11 @@ import Slot05_LeadsPorOcupacion from './slots/Slot05_LeadsPorOcupacion';
 import Slot06_MatriculasMes from './slots/Slot06_MatriculasMes';
 import Slot07_MatriculasPorOcupacion from './slots/Slot07_MatriculasPorOcupacion';
 import InformeFacetFilters from './InformeFacetFilters';
+import { clicEnDia, toggleEnLista } from '../../../../utils/fechaSeleccion';
 import {
   applyLeadFilters,
-  etiquetaMes,
-  etiquetaRangoComercial,
+  etiquetaDeRangos,
+  etiquetaMeses,
   facetasCruzadas,
   getCurrentMonthKey,
   indexMonthConfigs,
@@ -98,11 +99,12 @@ export default function Informe({
       monthConfigs: configsMes,
     });
   }, [selectedDia, selectedPeriodo, selectedMes, configsMes, configsListos]);
-  const rangoEtiqueta = etiquetaRangoComercial(rango);
+  const rangoEtiqueta = etiquetaDeRangos(rango);
 
   const filtros = useMemo(() => ({
     fechaInicio: rango.fechaInicio,
     fechaFin: rango.fechaFin,
+    rangos: rango.rangos,
     dateField: dateFilterField,
     selectedPais,
     selectedComercial,
@@ -114,19 +116,23 @@ export default function Informe({
   }), [rango, dateFilterField, selectedPais, selectedComercial, selectedOcupacion, selectedLabel, selectedFuente, selectedSexo, selectedEdad]);
 
   const handleMesChange = (mes) => {
-    setSelectedMes(mes);
+    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
     setSelectedPeriodo(null);
     setSelectedDia(null);
   };
 
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo(periodo);
+    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
     setSelectedMes(null);
     setSelectedDia(null);
   };
 
   const handleDiaChange = (dia) => {
-    setSelectedDia(dia);
+    setSelectedDia((prev) => {
+      if (dia == null) return null;
+      if (typeof dia === 'object') return dia;
+      return clicEnDia(prev, dia);
+    });
     setSelectedMes(null);
     setSelectedPeriodo(null);
   };
@@ -134,7 +140,7 @@ export default function Informe({
   const fetchFacetas = useCallback(async () => {
     try {
       if (selectedMes && !selectedDia && !selectedPeriodo && !configsListos) return;
-      const { fechaInicio, fechaFin } = parseInformeDates({
+      const { fechaInicio, fechaFin, rangos } = parseInformeDates({
         selectedDia, selectedPeriodo, selectedMes, monthConfigs: configsMes,
       });
       const pages = [];
@@ -148,6 +154,7 @@ export default function Informe({
           {
             fechaInicio,
             fechaFin,
+            rangos,
             dateField: dateFilterField,
             selectedComercial,
           },
@@ -184,7 +191,7 @@ export default function Informe({
         <h2 className="text-lg font-semibold text-slate-800">Informe</h2>
         <p className="text-xs text-slate-500 mt-0.5">
           {rangoEtiqueta && selectedMes && !selectedDia && !selectedPeriodo
-            ? `${etiquetaMes(selectedMes)} cuenta ${rangoEtiqueta}. Es el rango comercial de Gestión, no el mes calendario.`
+            ? `${etiquetaMeses(selectedMes)} cuenta ${rangoEtiqueta}. Es el rango comercial de Gestión, no el mes calendario.`
             : 'Los tiempos usan la misma configuración de mes, periodo y día que Gestión.'}
         </p>
       </div>

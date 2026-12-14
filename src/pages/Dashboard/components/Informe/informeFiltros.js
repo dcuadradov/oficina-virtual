@@ -1,3 +1,5 @@
+import { comoLista, normalizarDia } from '../../../../utils/fechaSeleccion.js';
+
 const MESES_CORTO_ETIQUETA = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MESES_LARGO_ETIQUETA = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -71,6 +73,21 @@ export function etiquetaMes(mesKey) {
   return `${MESES_LARGO_ETIQUETA[month - 1]} ${year}`;
 }
 
+export function etiquetaMeses(selectedMes) {
+  return comoLista(selectedMes).map(etiquetaMes).filter(Boolean).join(', ');
+}
+
+export function indiceMesMasAlto(selectedMes) {
+  let max = null;
+  for (const key of comoLista(selectedMes)) {
+    const mes = toMesKey(key);
+    if (!mes) continue;
+    const idx = parseInt(mes.slice(5, 7), 10) - 1;
+    if (max == null || idx > max) max = idx;
+  }
+  return max;
+}
+
 export function formatFechaCorta(iso) {
   const fecha = toFechaLocal(iso);
   if (!fecha) return '';
@@ -82,6 +99,62 @@ export function etiquetaRangoComercial(rango) {
   if (!rango?.startDateLocal || !rango?.endDateLocal) return null;
   if (rango.startDateLocal === rango.endDateLocal) return formatFechaCorta(rango.startDateLocal);
   return `${formatFechaCorta(rango.startDateLocal)} – ${formatFechaCorta(rango.endDateLocal)}`;
+}
+
+export function etiquetaDeRangos(rango) {
+  const rangos = rango?.rangos?.length
+    ? rango.rangos
+    : (rango?.startDateLocal ? [rango] : []);
+  if (!rangos.length) return null;
+  return rangos.map(etiquetaRangoComercial).filter(Boolean).join(', ');
+}
+
+function rangoEntreDias(start, end) {
+  const fin = end || start;
+  return {
+    fechaInicio: `${start} 05:00:00+00`,
+    fechaFin: `${addOneDay(fin)} 05:00:00+00`,
+    startDateLocal: start,
+    endDateLocal: fin,
+  };
+}
+
+function rangoDePeriodo(valor) {
+  const [inicio, fin] = String(valor).split('_');
+  if (!inicio || !fin) return null;
+  return rangoEntreDias(inicio, fin);
+}
+
+export function fusionarRangos(rangos) {
+  const sorted = [...(rangos || [])]
+    .filter((rango) => rango?.fechaInicio && rango?.fechaFin)
+    .sort((a, b) => (a.fechaInicio < b.fechaInicio ? -1 : a.fechaInicio > b.fechaInicio ? 1 : 0));
+  const out = [];
+  for (const rango of sorted) {
+    const prev = out[out.length - 1];
+    if (!prev || rango.fechaInicio > prev.fechaFin) {
+      out.push({ ...rango });
+    } else if (rango.fechaFin > prev.fechaFin) {
+      prev.fechaFin = rango.fechaFin;
+      if ((rango.endDateLocal || '') > (prev.endDateLocal || '')) prev.endDateLocal = rango.endDateLocal;
+    }
+  }
+  return out;
+}
+
+export function resolverRangosFecha({
+  selectedDia = null,
+  selectedPeriodo = null,
+  selectedMes = null,
+  monthConfigs = {},
+} = {}) {
+  const dia = normalizarDia(selectedDia);
+  if (dia?.start) return [rangoEntreDias(dia.start, dia.end)];
+  const periodos = comoLista(selectedPeriodo).map(rangoDePeriodo).filter(Boolean);
+  if (periodos.length) return fusionarRangos(periodos);
+  const meses = comoLista(selectedMes).map((mes) => rangoDeMes(monthConfigs, mes)).filter(Boolean);
+  if (meses.length) return fusionarRangos(meses);
+  return [];
 }
 
 export function rangoDeMes(monthConfigs, mesKey) {
@@ -130,25 +203,40 @@ export function parseInformeDates({
   selectedMes = null,
   monthConfigs = {},
 } = {}) {
-  if (selectedDia) {
-    return {
-      fechaInicio: `${selectedDia} 05:00:00+00`,
-      fechaFin: `${addOneDay(selectedDia)} 05:00:00+00`,
-      startDateLocal: selectedDia,
-      endDateLocal: selectedDia,
-    };
+  const rangos = resolverRangosFecha({ selectedDia, selectedPeriodo, selectedMes, monthConfigs });
+  if (!rangos.length) {
+    return { fechaInicio: null, fechaFin: null, startDateLocal: null, endDateLocal: null, rangos: [] };
   }
-  if (selectedPeriodo) {
-    const [inicio, fin] = selectedPeriodo.split('_');
-    return {
-      fechaInicio: `${inicio} 05:00:00+00`,
-      fechaFin: `${addOneDay(fin)} 05:00:00+00`,
-      startDateLocal: inicio,
-      endDateLocal: fin,
-    };
+  return {
+    fechaInicio: rangos[0].fechaInicio,
+    fechaFin: rangos[rangos.length - 1].fechaFin,
+    startDateLocal: rangos[0].startDateLocal,
+    endDateLocal: rangos[rangos.length - 1].endDateLocal,
+    rangos,
+  };
+}
+
+export function aplicarRangosEnQuery(query, field, rangos) {
+  if (!rangos?.length) return query;
+  if (rangos.length === 1) {
+    return query.gte(field, rangos[0].fechaInicio).lte(field, rangos[0].fechaFin);
   }
-  if (selectedMes) return rangoDeMes(monthConfigs, selectedMes);
-  return { fechaInicio: null, fechaFin: null, startDateLocal: null, endDateLocal: null };
+  const parts = rangos.map((rango) => (
+    `and(${field}.gte.${quotePostgrest(rango.fechaInicio)},${field}.lte.${quotePostgrest(rango.fechaFin)})`
+  ));
+  return query.or(parts.join(','));
+}
+
+function elegirRangos({ fechaInicio, fechaFin, rangos }) {
+  if (Array.isArray(rangos) && rangos.length > 1) {
+    const cajaInicio = rangos[0].fechaInicio;
+    const cajaFin = rangos[rangos.length - 1].fechaFin;
+    const esCaja = fechaInicio === cajaInicio && fechaFin === cajaFin;
+    if (esCaja || !fechaInicio || !fechaFin) return rangos;
+  }
+  if (fechaInicio && fechaFin) return [{ fechaInicio, fechaFin }];
+  if (Array.isArray(rangos) && rangos.length === 1) return rangos;
+  return [];
 }
 
 export const MOM_START_DATE = '2025-11-01';
@@ -190,6 +278,7 @@ function applyInIfAny(query, column, selected) {
 export function applyLeadFilters(query, {
   fechaInicio = null,
   fechaFin = null,
+  rangos = null,
   dateField = 'created_at',
   selectedPais = [],
   selectedComercial = null,
@@ -201,9 +290,7 @@ export function applyLeadFilters(query, {
 } = {}) {
   let q = query;
   const field = dateField === 'updated_at' ? 'updated_at' : 'created_at';
-  if (fechaInicio && fechaFin) {
-    q = q.gte(field, fechaInicio).lte(field, fechaFin);
-  }
+  q = aplicarRangosEnQuery(q, field, elegirRangos({ fechaInicio, fechaFin, rangos }));
   q = applyInIfAny(q, 'pais', selectedPais);
   if (selectedComercial) q = q.eq('comercial_email', selectedComercial);
   q = applyInIfAny(q, 'ocupacion', selectedOcupacion);

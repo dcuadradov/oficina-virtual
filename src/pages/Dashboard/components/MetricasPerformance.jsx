@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { TrendingDown, ArrowRight, Loader2, ChevronLeft, Users, TrendingUp, Clock, MessageSquare, ArrowUpRight, ArrowDownRight, Trophy, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
-import { rangoDeMes } from './Informe/informeFiltros';
+import { aplicarRangosEnQuery, parseInformeDates } from './Informe/informeFiltros';
+import { instanteEnRangos } from '../../../utils/fechaSeleccion';
 
 const CHART_HEIGHT = 300;
 const MIN_BAR_HEIGHT = 44;
@@ -84,36 +85,14 @@ export default function MetricasPerformance({
     return map;
   }, [comerciales]);
 
-  const parseDateFilters = useCallback(() => {
-    let fechaInicio = null;
-    let fechaFin = null;
-
-    if (selectedDia) {
-      const [year, month, day] = selectedDia.split('-').map(Number);
-      const mananaDate = new Date(year, month - 1, day + 1);
-      const fechaManana = `${mananaDate.getFullYear()}-${String(mananaDate.getMonth() + 1).padStart(2, '0')}-${String(mananaDate.getDate()).padStart(2, '0')}`;
-      fechaInicio = `${selectedDia} 05:00:00+00`;
-      fechaFin = `${fechaManana} 05:00:00+00`;
-    } else if (selectedPeriodo) {
-      const [inicio, fin] = selectedPeriodo.split('_');
-      const [yearFin, monthFin, dayFin] = fin.split('-').map(Number);
-      const finMasUno = new Date(yearFin, monthFin - 1, dayFin + 1);
-      const fechaFinMasUno = `${finMasUno.getFullYear()}-${String(finMasUno.getMonth() + 1).padStart(2, '0')}-${String(finMasUno.getDate()).padStart(2, '0')}`;
-      fechaInicio = `${inicio} 05:00:00+00`;
-      fechaFin = `${fechaFinMasUno} 05:00:00+00`;
-    } else if (selectedMes) {
-      const rango = rangoDeMes(monthConfigs, selectedMes);
-      fechaInicio = rango?.fechaInicio ?? null;
-      fechaFin = rango?.fechaFin ?? null;
-    }
-
-    return { fechaInicio, fechaFin };
-  }, [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
+  const parseDateFilters = useCallback(() => (
+    parseInformeDates({ selectedDia, selectedPeriodo, selectedMes, monthConfigs })
+  ), [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
 
   const fetchLeadCounts = useCallback(async () => {
     setLoading(true);
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { rangos } = parseDateFilters();
 
       const PAGE_SIZE = 1000;
       let allData = [];
@@ -130,8 +109,8 @@ export default function MetricasPerformance({
           query = query.eq('comercial_email', selectedComercial);
         }
 
-        if (fechaInicio && fechaFin) {
-          query = query.gte(dateFilterField, fechaInicio).lte(dateFilterField, fechaFin);
+        if (rangos?.length) {
+          query = aplicarRangosEnQuery(query, dateFilterField, rangos);
         }
 
         if (selectedTag && selectedTag.length > 0) {
@@ -171,7 +150,7 @@ export default function MetricasPerformance({
 
   const fetchHeaderKpis = useCallback(async () => {
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { rangos } = parseDateFilters();
       let matQuery = supabase
         .from('leads')
         .select('comercial_email, created_at')
@@ -182,9 +161,9 @@ export default function MetricasPerformance({
         .select('comercial_email')
         .eq('etapa_funnel', 'Pitch');
 
-      if (fechaInicio && fechaFin) {
-        matQuery = matQuery.gte(dateFilterField, fechaInicio).lte(dateFilterField, fechaFin);
-        pitchQuery = pitchQuery.gte(dateFilterField, fechaInicio).lte(dateFilterField, fechaFin);
+      if (rangos?.length) {
+        matQuery = aplicarRangosEnQuery(matQuery, dateFilterField, rangos);
+        pitchQuery = aplicarRangosEnQuery(pitchQuery, dateFilterField, rangos);
       }
       if (selectedTag && selectedTag.length > 0) {
         matQuery = matQuery.in('label', selectedTag);
@@ -283,7 +262,7 @@ export default function MetricasPerformance({
   const fetchStageDetail = useCallback(async (stageName) => {
     setLoadingDetail(true);
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { rangos } = parseDateFilters();
       const stageIndex = FUNNEL_STAGES.indexOf(stageName);
 
       // 1. Build mapping: nombre_fase → etapa_funnel_agrupada
@@ -400,8 +379,8 @@ export default function MetricasPerformance({
 
       // 7. Calculate per-comercial metrics
       const metricsPerComercial = {};
-      const rangeStart = fechaInicio ? new Date(fechaInicio) : null;
-      const rangeEnd = fechaFin ? new Date(fechaFin) : null;
+      const hayRango = Boolean(rangos?.length);
+      const enRango = (value) => instanteEnRangos(value, rangos);
 
       allLeadIds.forEach(leadId => {
         const lead = leadMap[leadId];
@@ -419,22 +398,22 @@ export default function MetricasPerformance({
         let isAsignadoPeriodo = false;
         let isAsignadoPrevio = false;
 
-        if (rangeStart && rangeEnd) {
-          const hasEntryInRange = stageEntries.some(e => e.created_at >= rangeStart && e.created_at <= rangeEnd);
+        if (hayRango) {
+          const hasEntryInRange = stageEntries.some(e => enRango(e.created_at));
           const dateVal = lead[dateFilterField];
-          const createdInRange = dateVal && new Date(dateVal) >= rangeStart && new Date(dateVal) <= rangeEnd;
+          const createdInRange = dateVal && enRango(dateVal);
 
           if (hasEntryInRange || (isCurrentlyInStage && createdInRange)) {
             isAsignadoPeriodo = true;
           } else {
             const hasStageHistory = stageEntries.length > 0 || isCurrentlyInStage;
-            const hasSeguimientoInRange = seguimientos.some(s => s >= rangeStart && s <= rangeEnd);
+            const hasSeguimientoInRange = seguimientos.some((s) => enRango(s));
             let leftStageDuringPeriod = false;
             const sortedHist = [...history].sort((a, b) => a.created_at - b.created_at);
             for (let i = 0; i < sortedHist.length; i++) {
               if (sortedHist[i].etapa === stageName && i + 1 < sortedHist.length) {
                 const next = sortedHist[i + 1];
-                if (next.etapa !== stageName && next.created_at >= rangeStart && next.created_at <= rangeEnd) {
+                if (next.etapa !== stageName && enRango(next.created_at)) {
                   leftStageDuringPeriod = true;
                   break;
                 }
@@ -618,7 +597,7 @@ export default function MetricasPerformance({
       const globalAvanzaron = teamData.avanzaron || 0;
       const globalConSeg = teamData.conSeguimiento || 0;
 
-      const hasDateFilter = !!(rangeStart && rangeEnd);
+      const hasDateFilter = hayRango;
       const totalInStageNoFilter = Object.values(leadMap).filter(l => l.etapa_funnel === stageName).length;
 
       setDetailData({

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../supabaseClient';
+import { pitchCaeEnRango } from '../../../utils/pitchRange';
 
 const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getDate() + n); return d; };
 const pad = (n) => String(n).padStart(2, '0');
@@ -25,7 +26,7 @@ const parseDT = (s) => {
  * Devuelve filas: { id, card_id, nombre, comercial_email, label, ocupacion,
  * sexo, edad, ciudad, pais, cierre_pitch, parsed }.
  */
-export function usePitchAgendamientoUniverse({ enabled, rangeStart, rangeEnd, esSetter = false, userEmail = null }) {
+export function usePitchAgendamientoUniverse({ enabled, rangeStart, rangeEnd, intervalos = null, esSetter = false, userEmail = null }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -83,6 +84,7 @@ export function usePitchAgendamientoUniverse({ enabled, rangeStart, rangeEnd, es
           const parsed = parseDT(p.fecha_pitch);
           if (!parsed) continue;
           if (parsed.dateLocal < start || parsed.dateLocal > end) continue;
+          if (intervalos?.length > 1 && !pitchCaeEnRango(parsed.dateLocal, intervalos)) continue;
           built.push({
             id: p.id,
             card_id: p.card_id,
@@ -109,7 +111,7 @@ export function usePitchAgendamientoUniverse({ enabled, rangeStart, rangeEnd, es
     load();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, rangeStart?.getTime(), rangeEnd?.getTime(), esSetter, userEmail]);
+  }, [enabled, rangeStart?.getTime(), rangeEnd?.getTime(), (intervalos || []).map((rango) => `${rango.start?.getTime?.()}-${rango.end?.getTime?.()}`).join('|'), esSetter, userEmail]);
 
   return { rows, loading };
 }

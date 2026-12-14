@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
-import { rangoDeMes } from './Informe/informeFiltros';
+import { aplicarRangosEnQuery, parseInformeDates } from './Informe/informeFiltros';
 
 export default function MetricasAsignaciones({
   selectedComercial,
@@ -17,43 +17,15 @@ export default function MetricasAsignaciones({
   const [loadingMetricas, setLoadingMetricas] = useState(false);
 
   // Parsear filtros de fecha (ajustados a zona horaria Colombia UTC-5)
-  const parseDateFilters = useCallback(() => {
-    let fechaInicio = null;
-    let fechaFin = null;
-
-    if (selectedDia) {
-      // Día tiene formato: "2025-01-28"
-      // Convertir a UTC: 00:00 Colombia = 05:00 UTC
-      const [year, month, day] = selectedDia.split('-').map(Number);
-      const mananaDate = new Date(year, month - 1, day + 1);
-      const fechaManana = `${mananaDate.getFullYear()}-${String(mananaDate.getMonth() + 1).padStart(2, '0')}-${String(mananaDate.getDate()).padStart(2, '0')}`;
-      
-      fechaInicio = `${selectedDia} 05:00:00+00`;
-      fechaFin = `${fechaManana} 05:00:00+00`;
-    } else if (selectedPeriodo) {
-      // Periodo tiene formato: "2025-01-07_2025-01-14"
-      const [inicio, fin] = selectedPeriodo.split('_');
-      // Convertir a UTC
-      const [yearFin, monthFin, dayFin] = fin.split('-').map(Number);
-      const finMasUno = new Date(yearFin, monthFin - 1, dayFin + 1);
-      const fechaFinMasUno = `${finMasUno.getFullYear()}-${String(finMasUno.getMonth() + 1).padStart(2, '0')}-${String(finMasUno.getDate()).padStart(2, '0')}`;
-      
-      fechaInicio = `${inicio} 05:00:00+00`;
-      fechaFin = `${fechaFinMasUno} 05:00:00+00`;
-    } else if (selectedMes) {
-      const rango = rangoDeMes(monthConfigs, selectedMes);
-      fechaInicio = rango?.fechaInicio ?? null;
-      fechaFin = rango?.fechaFin ?? null;
-    }
-
-    return { fechaInicio, fechaFin };
-  }, [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
+  const parseDateFilters = useCallback(() => (
+    parseInformeDates({ selectedDia, selectedPeriodo, selectedMes, monthConfigs })
+  ), [selectedDia, selectedMes, selectedPeriodo, monthConfigs]);
 
   // Función para cargar métricas de asignaciones
   const fetchMetricas = useCallback(async () => {
     setLoadingMetricas(true);
     try {
-      const { fechaInicio, fechaFin } = parseDateFilters();
+      const { rangos } = parseDateFilters();
       
       const { data: configData, error: configError } = await supabase
         .from('config_notificaciones')
@@ -75,8 +47,8 @@ export default function MetricasAsignaciones({
         .in('config_id', configIds);
       
       // Aplicar filtros de fecha
-      if (fechaInicio && fechaFin) {
-        query = query.gte('created_at', fechaInicio).lte('created_at', fechaFin);
+      if (rangos?.length) {
+        query = aplicarRangosEnQuery(query, 'created_at', rangos);
       } else {
         const opcionesFecha = { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' };
         const fechaColombia = new Date().toLocaleDateString('en-CA', opcionesFecha);

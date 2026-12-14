@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../supabaseClient';
+import { pitchCaeEnRango } from '../../../utils/pitchRange';
 
 // Configuración de los 3 sub-tabs de Análisis y los valores de pitch_result
 // que componen el universo de cada uno.
@@ -54,7 +55,7 @@ const parseDT = (s) => {
  * Devuelve filas: { card_id, nombre, comercial_email, label, ocupacion, sexo,
  * edad, ciudad, pais, cat, sub, stage, matricula, parsed }.
  */
-export function usePitchAnalisisUniverse({ enabled, subTab, rangeStart, rangeEnd, esSetter = false, userEmail = null }) {
+export function usePitchAnalisisUniverse({ enabled, subTab, rangeStart, rangeEnd, intervalos = null, esSetter = false, userEmail = null }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -114,6 +115,7 @@ export function usePitchAnalisisUniverse({ enabled, subTab, rangeStart, rangeEnd
           const parsed = parseDT(p.fecha_pitch);
           if (!parsed) continue;
           if (parsed.dateLocal < start || parsed.dateLocal > end) continue;
+          if (intervalos?.length > 1 && !pitchCaeEnRango(parsed.dateLocal, intervalos)) continue;
           built.push({
             card_id: p.card_id,
             nombre: lead.nombre,
@@ -142,7 +144,7 @@ export function usePitchAnalisisUniverse({ enabled, subTab, rangeStart, rangeEnd
     load();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, subTab, rangeStart?.getTime(), rangeEnd?.getTime(), esSetter, userEmail]);
+  }, [enabled, subTab, rangeStart?.getTime(), rangeEnd?.getTime(), (intervalos || []).map((rango) => `${rango.start?.getTime?.()}-${rango.end?.getTime?.()}`).join('|'), esSetter, userEmail]);
 
   return { rows, loading };
 }

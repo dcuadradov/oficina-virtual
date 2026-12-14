@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../../supabaseClient';
 import { Loader2 } from 'lucide-react';
 import { PITCH_STATES, getPitchState, getPitchCardClasses } from '../../../constants/pitchColors';
-import { resolvePitchRange, MONTH_LABELS, DAY_LABELS } from '../../../utils/pitchRange';
+import { resolvePitchRange, pitchCaeEnRango, MONTH_LABELS, DAY_LABELS } from '../../../utils/pitchRange';
 import { rowMatchesDims } from './PitchDimFilters';
 import { applyPitchScopeFilter } from '../../../utils/pitchScopeFilter';
 
@@ -49,10 +49,16 @@ export default function PitchCalendar({
   // ----- Determinar modo y rango a partir de los filtros del Dashboard -----
   // Prioridad: día > periodo > mes > (default: periodo actual martes-lunes).
   // viewMode: 'day' | 'period' | 'month'.
-  const { viewMode, rangeStart, rangeEnd, headerTitle } = useMemo(() => {
+  const { viewMode, rangeStart, rangeEnd, intervalos, headerTitle } = useMemo(() => {
     const r = resolvePitchRange({ selectedDia, selectedPeriodo, selectedMes, monthConfigs });
     let title = '';
-    if (r.viewMode === 'day') {
+    if (r.intervalos?.length > 1) {
+      title = r.intervalos.map((rango) => {
+        const inicio = `${rango.start.getDate()} ${MONTH_LABELS[rango.start.getMonth()].slice(0, 3)}`;
+        const fin = `${rango.end.getDate()} ${MONTH_LABELS[rango.end.getMonth()].slice(0, 3)}`;
+        return inicio === fin ? inicio : `${inicio} – ${fin}`;
+      }).join(', ');
+    } else if (r.viewMode === 'day') {
       title = `${r.rangeStart.getDate()} de ${MONTH_LABELS[r.rangeStart.getMonth()]} ${r.rangeStart.getFullYear()}`;
     } else if (r.viewMode === 'month') {
       title = `${MONTH_LABELS[r.rangeStart.getMonth()]} ${r.rangeStart.getFullYear()}`;
@@ -123,6 +129,7 @@ export default function PitchCalendar({
           const [, y, mo, d] = m;
           const dt = new Date(parseInt(y), parseInt(mo) - 1, parseInt(d));
           if (dt < start || dt > end) return false;
+          if (intervalos?.length > 1 && !pitchCaeEnRango(dt, intervalos)) return false;
           if (tagFilter.length > 0 && !tagFilter.includes(p.label)) return false;
           if (!rowMatchesDims(p, dimFilters)) return false;
           return true;
@@ -138,7 +145,7 @@ export default function PitchCalendar({
     // Nota: usamos tagFilter.join('|') para reaccionar a cambios de contenido
     // sin re-fetch innecesario por re-renders con la misma lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeStart, rangeEnd, selectedComercial, userEmail, puedeVerTodos, esSetter, setterCardIds, tagFilter.join('|'), JSON.stringify(dimFilters)]);
+  }, [rangeStart, rangeEnd, intervalos, selectedComercial, userEmail, puedeVerTodos, esSetter, setterCardIds, tagFilter.join('|'), JSON.stringify(dimFilters)]);
 
   // Auto-scroll a las 7 AM cuando termina de cargar (solo en vistas con grid horario)
   useEffect(() => {

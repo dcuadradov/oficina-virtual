@@ -4,13 +4,14 @@ import { supabase } from '../../../../supabaseClient';
 import DashboardFilters from '../DashboardFilters';
 import InformeFacetFilters from '../Informe/InformeFacetFilters';
 import {
-  etiquetaMes,
-  etiquetaRangoComercial,
+  etiquetaDeRangos,
+  etiquetaMeses,
   facetasCruzadas,
   indexMonthConfigs,
   parseInformeDates,
   rowMatchesInformeDims,
 } from '../Informe/informeFiltros';
+import { clicEnDia, fechaLocalEnRangos, toggleEnLista } from '../../../../utils/fechaSeleccion';
 import { periodoComercialActual } from '../../../../utils/pitchRange';
 import ContactoCanalBars from './ContactoCanalBars';
 import ContactoCohorteFilter from './ContactoCohorteFilter';
@@ -20,8 +21,10 @@ import ContactoLeadList from './ContactoLeadList';
 import {
   CANAL_LLAMADA,
   CANAL_MENSAJE,
+  COHORTE_GESTION,
   COHORTE_NUEVOS,
   COHORTE_TODOS,
+  fechaCreacionColombia,
   capasHeatmap,
   conteoCanal,
   cubetasIntensidad,
@@ -218,7 +221,7 @@ export default function Contacto({
       monthConfigs: configsMes,
     });
   }, [selectedDia, selectedPeriodo, selectedMes, configsMes, configsListos, periodoEnCurso]);
-  const rangoEtiqueta = etiquetaRangoComercial(rango);
+  const rangoEtiqueta = etiquetaDeRangos(rango);
 
   const autorFiltro = !puedeVerTodos ? userEmail : selectedComercial;
 
@@ -227,9 +230,10 @@ export default function Contacto({
     const parsed = parseInformeDates({
       selectedDia, selectedPeriodo, selectedMes, monthConfigs: configsMes,
     });
-    const { startDateLocal, endDateLocal } = (parsed.startDateLocal && parsed.endDateLocal)
+    const efectivo = (parsed.startDateLocal && parsed.endDateLocal)
       ? parsed
       : parseInformeDates({ selectedPeriodo: periodoEnCurso.value, monthConfigs: configsMes });
+    const { startDateLocal, endDateLocal, rangos } = efectivo;
     if (!startDateLocal || !endDateLocal) return;
     if (!puedeVerTodos && !userEmail) return;
 
@@ -237,7 +241,10 @@ export default function Contacto({
     setErrorMsg(null);
     try {
       const hoy = fechaColombiaHoy();
-      if (startDateLocal <= hoy && endDateLocal >= hoy) {
+      const hoyEnRango = rangos?.length > 1
+        ? fechaLocalEnRangos(hoy, rangos)
+        : startDateLocal <= hoy && endDateLocal >= hoy;
+      if (hoyEnRango) {
         const { error: rpcError } = await supabase.rpc('fn_contacto_materializar', {
           p_desde: hoy,
           p_hasta: hoy,
@@ -267,6 +274,9 @@ export default function Contacto({
       }
 
       intentos = await hydrateIntentadoAt(intentos);
+      if (rangos?.length > 1) {
+        intentos = intentos.filter((intento) => fechaLocalEnRangos(intento.fecha, rangos));
+      }
 
       const leads = await fetchLeadsByIds(intentos.map((i) => i.lead_id));
       const map = {};
@@ -298,16 +308,23 @@ export default function Contacto({
     fetchDatos();
   }, [fetchDatos]);
 
-  const intentosCohorte = useMemo(
-    () => filtraIntentosPorCohorte(
+  const intentosCohorte = useMemo(() => {
+    if (rango.rangos?.length > 1 && cohorte !== COHORTE_TODOS) {
+      return intentosRaw.filter((intento) => {
+        const lead = leadMap[intento.lead_id];
+        const fecha = fechaCreacionColombia(lead?.created_at);
+        const esNuevo = Boolean(fecha && fechaLocalEnRangos(fecha, rango.rangos));
+        return cohorte === COHORTE_NUEVOS ? esNuevo : cohorte === COHORTE_GESTION ? !esNuevo : true;
+      });
+    }
+    return filtraIntentosPorCohorte(
       intentosRaw,
       leadMap,
       cohorte,
       rango.startDateLocal,
       rango.endDateLocal,
-    ),
-    [intentosRaw, leadMap, cohorte, rango.startDateLocal, rango.endDateLocal],
-  );
+    );
+  }, [intentosRaw, leadMap, cohorte, rango]);
 
   const facetRows = useMemo(
     () => [...new Set(intentosCohorte.map((i) => i.lead_id))]
@@ -368,17 +385,21 @@ export default function Contacto({
   );
 
   const handleMesChange = (mes) => {
-    setSelectedMes(mes);
+    setSelectedMes((prev) => (mes == null ? null : toggleEnLista(prev, mes)));
     setSelectedPeriodo(null);
     setSelectedDia(null);
   };
   const handlePeriodoChange = (periodo) => {
-    setSelectedPeriodo(periodo);
+    setSelectedPeriodo((prev) => (periodo == null ? null : toggleEnLista(prev, periodo)));
     setSelectedMes(null);
     setSelectedDia(null);
   };
   const handleDiaChange = (dia) => {
-    setSelectedDia(dia);
+    setSelectedDia((prev) => {
+      if (dia == null) return null;
+      if (typeof dia === 'object') return dia;
+      return clicEnDia(prev, dia);
+    });
     setSelectedMes(null);
     setSelectedPeriodo(null);
   };
@@ -511,7 +532,7 @@ export default function Contacto({
           Personas, no intentos. Gana el resultado más cerca del agendamiento.
           {rangoEtiqueta
             ? (selectedMes && !selectedDia && !selectedPeriodo
-              ? ` ${etiquetaMes(selectedMes)} cuenta ${rangoEtiqueta}.`
+              ? ` ${etiquetaMeses(selectedMes)} cuenta ${rangoEtiqueta}.`
               : ` ${rangoEtiqueta}.`)
             : ''}
         </p>

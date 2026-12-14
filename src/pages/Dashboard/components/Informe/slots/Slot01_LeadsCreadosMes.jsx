@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { supabase } from '../../../../../supabaseClient';
 import { LEADS_HISTORICOS, MESES_CORTOS, MESES_LARGOS } from '../data/leadsHistoricos';
-import { applyLeadFilters, rangoDeMes } from '../informeFiltros';
+import { applyLeadFilters, indiceMesMasAlto, rangoDeMes } from '../informeFiltros';
 
 const COLORS = {
   2024: '#cbd5e1', // slate-300 — referencia más vieja
@@ -18,11 +18,7 @@ export default function Slot01_LeadsCreadosMes({ selectedMes, monthConfigs, filt
   const [loading, setLoading] = useState(false);
 
   // Mes seleccionado (formato '2026-MM')
-  const selectedMonthIdx = useMemo(() => {
-    if (!selectedMes) return null;
-    const [, mm] = selectedMes.split('-');
-    return parseInt(mm, 10) - 1; // 0-based
-  }, [selectedMes]);
+  const selectedMonthIdx = useMemo(() => indiceMesMasAlto(selectedMes), [selectedMes]);
 
   // Determina hasta qué mes de 2026 mostrar la línea: el mes seleccionado.
   // Si no hay mes seleccionado, hasta el último mes con datos (hardcoded + dynamic).

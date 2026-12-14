@@ -4,6 +4,8 @@ import { Loader2, Target, UserCheck } from 'lucide-react';
 import { PITCH_STATES } from '../../../constants/pitchColors';
 import { rowMatchesDims, PITCH_DIMS } from './PitchDimFilters';
 import { applyPitchScopeFilter } from '../../../utils/pitchScopeFilter';
+import { pitchCaeEnRango } from '../../../utils/pitchRange';
+import { aplicarRangosEnQuery } from './Informe/informeFiltros';
 import {
   ETAPA_MATRICULA,
   LEAD_IN_CHUNK,
@@ -64,6 +66,7 @@ const PITCH_RESULT_VALUES = [
 export default function PitchKpis({
   rangeStart,
   rangeEnd,
+  intervalos = null,
   selectedComercial,
   userEmail,
   puedeVerTodos = false,
@@ -123,24 +126,41 @@ export default function PitchKpis({
 
         // 2) Leads creados en el periodo con label en selectedTags (si aplica).
         // Si selectedTags está vacío, no se restringe por label (= todos).
+        const tramos = intervalos?.length ? intervalos : [{ start, end: rangeEnd }];
+        const rangosSql = tramos.map((rango) => {
+          const fin = new Date(rango.end);
+          fin.setHours(0, 0, 0, 0);
+          fin.setDate(fin.getDate() + 1);
+          const ini = new Date(rango.start);
+          ini.setHours(0, 0, 0, 0);
+          return { fechaInicio: fmtUtc(ini), fechaFin: fmtUtc(fin) };
+        });
         let lq = applyPitchScopeFilter(
           supabase
             .from('leads')
-            .select(dimsActive ? DIM_COLS : 'card_id', dimsActive ? undefined : { count: 'exact', head: true })
-            .gte('created_at', fechaInicio)
-            .lt('created_at', fechaFin),
+            .select(dimsActive ? DIM_COLS : 'card_id', dimsActive ? undefined : { count: 'exact', head: true }),
           scope
         );
+        lq = tramos.length > 1
+          ? aplicarRangosEnQuery(lq, 'created_at', rangosSql)
+          : lq.gte('created_at', fechaInicio).lt('created_at', fechaFin);
         if (selectedTags.length > 0) lq = lq.in('label', selectedTags);
 
-        const [pRes, lRes, matriculaIds] = await Promise.all([
-          pq,
-          lq,
-          fetchIdsPrimeraMatricula(supabase, {
+        const matriculaPromise = tramos.length > 1
+          ? Promise.all(rangosSql.map((rango) => fetchIdsPrimeraMatricula(supabase, {
+            fechaInicio: rango.fechaInicio,
+            fechaFin: rango.fechaFin,
+            exclusiveEnd: false,
+          }))).then((listas) => [...new Set(listas.flat())])
+          : fetchIdsPrimeraMatricula(supabase, {
             fechaInicio,
             fechaFin,
             exclusiveEnd: false,
-          }),
+          });
+        const [pRes, lRes, matriculaIds] = await Promise.all([
+          pq,
+          lq,
+          matriculaPromise,
         ]);
         if (cancelled) return;
         if (pRes.error) throw pRes.error;
@@ -181,6 +201,7 @@ export default function PitchKpis({
           const [, y, mo, d] = m;
           const dt = new Date(parseInt(y), parseInt(mo) - 1, parseInt(d));
           if (dt < start || dt >= end) return false;
+          if (tramos.length > 1 && !pitchCaeEnRango(dt, tramos)) return false;
           if (selectedTags.length > 0 && !selectedTags.includes(p.label)) return false;
           if (!rowMatchesDims(p, dimFilters)) return false;
           return true;
@@ -210,6 +231,7 @@ export default function PitchKpis({
   }, [
     rangeStart?.getTime(),
     rangeEnd?.getTime(),
+    (intervalos || []).map((rango) => `${rango.start?.getTime?.()}-${rango.end?.getTime?.()}`).join('|'),
     selectedComercial,
     userEmail,
     puedeVerTodos,
