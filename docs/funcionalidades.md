@@ -63,6 +63,9 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede cambiar la etapa del lead desde la misma fila, y el cambio queda reflejado en Pipefy.
 - Se puede abrir la conversación del lead en Respond.io, o crearle el contacto ahí mismo si todavía no existe.
 - También se puede abrir la conversación con el lead desde la fila (isotipo verde). En el computador entra directo a WhatsApp Web, sin la página que pregunta si quieres abrir la aplicación. En el celular abre la app de WhatsApp. Si no hay teléfono, el botón no abre nada. Respond.io se queda al lado.
+- Desde la fila se puede llamar al lead. Solo llama quien tiene la credencial de Telnyx en su usuario; si no hay teléfono, el botón no hace nada. Solo puede haber una llamada a la vez.
+- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead.
+- En Chrome de computador, si se cambia a otra pestaña, esa tarjeta puede quedar encima en una ventanita. En la oficina publicada (https) Chrome la abre sola; el botón de sacar ventana queda por si hace falta. En la oficina local por http hay que pulsar ese botón, porque Chrome no abre sola la ventanita fuera de https. Al volver a la pestaña de la oficina, la ventanita se cierra y la tarjeta vuelve abajo a la derecha.
 - Se puede indicar si ese lead se gestiona por Respond.io o por el WhatsApp personal del comercial.
 - Se puede activar los recordatorios automáticos desde la fila, cuando la etapa lo permite.
 - Se puede seleccionar varias filas y marcarlas como leídas o no leídas en bloque.
@@ -84,6 +87,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede copiar los datos del lead al portapapeles.
 - Se puede escribirle por WhatsApp desde la ficha, con el contador de la ventana de 24 horas a la vista.
 - Desde la ficha también se puede abrir la conversación con el lead, igual que en la tabla: WhatsApp Web en el computador y la app en el celular.
+- Desde la ficha también se puede llamar, con el mismo botón y la misma tarjeta de la tabla.
 - Cuando el lead ya está listo para agendar, aparece un aviso con el link de agenda del comercial asignado.
 - Cuando el lead ya tiene pitch agendado, aparece la fecha y el link de la reunión.
 - Se puede pedir un resumen del lead hecho con inteligencia artificial, y volverlo a generar cuando haya información nueva.
@@ -284,7 +288,8 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 | Pipefy | Etapas del lead. El portal las cambia y Pipefy queda sincronizado. |
 | Respond.io | Conversaciones de WhatsApp, crear contactos, dejar registrados los seguimientos. |
 | WhatsApp | Ventana de 24 horas, recordatorios automáticos y de pitch. |
-| n8n | Orquesta todo lo que sale del portal hacia afuera (mensajes, cambios de etapa, resúmenes). |
+| n8n | Orquesta todo lo que sale del portal hacia afuera (mensajes, cambios de etapa, resúmenes, token de llamada). |
+| Telnyx | Llamadas de voz desde la tabla y desde la ficha. |
 | Agenda del comercial | Link de booking para que el lead agende, y link de la reunión. |
 | Link de pago | Se envía desde la presentación, con el plan elegido. |
 | Contrato | Se envía desde la presentación. |

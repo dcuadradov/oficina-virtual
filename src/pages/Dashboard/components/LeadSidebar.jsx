@@ -48,6 +48,7 @@ import { supabase } from '../../../supabaseClient';
 import { actualizarFaseDesdePortal } from '../../../utils/actualizarFaseLead';
 import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
+import LlamarButton from '../telnyx/LlamarButton';
 import { OPCIONES_LLAMADA, OPCIONES_MENSAJE, SIGLA_LLAMADA_DEFAULT, SIGLA_MENSAJE_DEFAULT, camposCanal, enriquecerComentarioConCanal, tieneSiglaCanal as haySiglaCanal, textoDetalleConCanal } from '../canalSiglas';
 import { listPresentationRuns } from '../../../lib/presentation/runs';
 
@@ -3619,6 +3620,12 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     telefono={getFieldValue('telefono') || lead.telefono}
                     size={18}
                     className="p-2 sm:p-2.5 rounded-xl transition-all duration-200"
+                  />
+                  <LlamarButton
+                    telefono={getFieldValue('telefono') || lead.telefono}
+                    nombre={lead.nombre}
+                    cardId={lead.card_id}
+                    size={18}
                   />
                 </div>
                 

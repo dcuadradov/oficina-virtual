@@ -38,6 +38,8 @@ import { indexMonthConfigs, parseInformeDates } from './components/Informe/infor
 import { clicEnDia, comoLista, fijarLista } from '../../utils/fechaSeleccion';
 import { filtroTextoLeads } from './busquedaLeads';
 import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
+import { TelnyxLlamadaProvider } from './telnyx/TelnyxLlamada';
+import RegistroFichaLlamada from './telnyx/RegistroFichaLlamada';
 import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Copy, Phone } from 'lucide-react';
 
 // Configuración de paginación
@@ -1584,6 +1586,8 @@ export default function Dashboard() {
   const showingTo = Math.min((currentPage + 1) * LEADS_PER_PAGE, totalLeads);
 
   return (
+    <TelnyxLlamadaProvider>
+      <RegistroFichaLlamada onAbrirLead={handleOpenLeadFromNotification} />
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100">
       {/* Patrón de fondo decorativo */}
       <div className="fixed inset-0 -z-10 overflow-hidden">
@@ -2184,5 +2188,6 @@ export default function Dashboard() {
         truncated={copyContacts.truncated}
       />
     </div>
+    </TelnyxLlamadaProvider>
   );
 }
