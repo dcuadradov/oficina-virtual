@@ -1,28 +1,31 @@
+import { textoCorreoVisible } from './correoSeguimiento.js';
+
 export const OPCIONES_LLAMADA = ['LNC.', 'LC.', 'LA.', 'LNE.'];
 export const OPCIONES_MENSAJE = ['MC.', 'MNC.', 'MA.', 'MNE.'];
 export const SIGLA_LLAMADA_DEFAULT = 'LNC.';
 export const SIGLA_MENSAJE_DEFAULT = 'MNC.';
 
-export function tieneSiglaCanal(llamada, mensaje) {
-  return Boolean(llamada || mensaje);
+export function tieneSiglaCanal(llamada, mensaje, correo) {
+  return Boolean(llamada || mensaje || correo);
 }
 
-export function camposCanal(llamada, mensaje) {
+export function camposCanal(llamada, mensaje, correo) {
   return {
     llamada: llamada || null,
     mensaje: mensaje || null,
+    correo: correo || null,
   };
 }
 
-export function prefijoDetalleCanal(llamada, mensaje) {
-  const partes = [mensaje, llamada].filter(Boolean);
+export function prefijoDetalleCanal(llamada, mensaje, correo) {
+  const partes = [mensaje, llamada, correo].filter(Boolean);
   if (partes.length === 0) return '';
   return `(${partes.join(' - ')}) `;
 }
 
-export function textoDetalleConCanal(texto, llamada, mensaje) {
-  const cuerpo = String(texto ?? '').trim();
-  const prefijo = prefijoDetalleCanal(llamada, mensaje).trimEnd();
+export function textoDetalleConCanal(texto, llamada, mensaje, correo) {
+  const cuerpo = textoCorreoVisible(String(texto ?? '').trim());
+  const prefijo = prefijoDetalleCanal(llamada, mensaje, correo).trimEnd();
   if (!prefijo) return cuerpo;
   if (!cuerpo) return prefijo;
   return `${prefijo} ${cuerpo}`;
@@ -44,7 +47,7 @@ function distanciaEnMs(comentario, recordatorio) {
 
 function elegirRecordatorioMasCercano(comentario, candidatos) {
   if (!Array.isArray(candidatos) || candidatos.length === 0) return null;
-  const conCanal = candidatos.filter((r) => tieneSiglaCanal(r.llamada, r.mensaje));
+  const conCanal = candidatos.filter((r) => tieneSiglaCanal(r.llamada, r.mensaje, r.correo));
   const pool = conCanal.length > 0 ? conCanal : candidatos;
   if (pool.length === 1) return pool[0];
   return pool.reduce((best, r) => (
@@ -79,12 +82,19 @@ export function encontrarRecordatorioDeComentario(comentario, recordatorios) {
 
 export function enriquecerComentarioConCanal(comentario, recordatorios) {
   if (!comentario) return comentario;
-  if (tieneSiglaCanal(comentario.llamada, comentario.mensaje)) return comentario;
+  const yaTieneCanal = tieneSiglaCanal(comentario.llamada, comentario.mensaje, comentario.correo);
+  if (yaTieneCanal && comentario.correo) return comentario;
   const rec = encontrarRecordatorioDeComentario(comentario, recordatorios);
-  if (!rec || !tieneSiglaCanal(rec.llamada, rec.mensaje)) return comentario;
+  if (!rec) return comentario;
+  if (yaTieneCanal) {
+    if (!rec.correo) return comentario;
+    return { ...comentario, correo: rec.correo };
+  }
+  if (!tieneSiglaCanal(rec.llamada, rec.mensaje, rec.correo)) return comentario;
   return {
     ...comentario,
     llamada: rec.llamada || comentario.llamada || null,
     mensaje: rec.mensaje || comentario.mensaje || null,
+    correo: rec.correo || comentario.correo || null,
   };
 }

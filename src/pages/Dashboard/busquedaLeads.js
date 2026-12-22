@@ -22,3 +22,27 @@ export function filtroTextoLeads(query) {
   if (digits && !raw.includes(digits)) parts.push(`telefono.ilike.%${digits}%`);
   return parts.join(',');
 }
+
+const CORTESIA_SEARCH_KEYWORD = 'cortesia';
+
+function normalizeSearchKeyword(value) {
+  return (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim();
+}
+
+export function esBusquedaSoloCortesia(query) {
+  const norm = normalizeSearchKeyword(query);
+  if (!norm.includes(CORTESIA_SEARCH_KEYWORD)) return false;
+  return norm.replace(new RegExp(CORTESIA_SEARCH_KEYWORD, 'g'), '').trim() === '';
+}
+
+export function aplicarBusquedaAQuery(consulta, searchQuery) {
+  if (!searchQuery || !String(searchQuery).trim()) return consulta;
+  if (esBusquedaSoloCortesia(searchQuery)) {
+    return consulta.eq('tiene_clase_de_cortesia', 'Si');
+  }
+  return consulta.or(filtroTextoLeads(searchQuery));
+}

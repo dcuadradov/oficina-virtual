@@ -5,6 +5,7 @@ import { getCountryFlag } from '../../../utils/countryFlags';
 import { actualizarFaseDesdePortal } from '../../../utils/actualizarFaseLead';
 import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
+import LlamarButton from '../telnyx/LlamarButton';
 import { textoDetalleConCanal } from '../canalSiglas';
 
 /**
@@ -1174,7 +1175,7 @@ const LeadsTable = ({
                       const seguimiento = ultimosSeguimientos[lead.card_id];
                       const categoria = seguimiento?.categoria || 'Otro';
                       const detalle = seguimiento
-                        ? textoDetalleConCanal(seguimiento.texto, seguimiento.llamada, seguimiento.mensaje)
+                        ? textoDetalleConCanal(seguimiento.texto, seguimiento.llamada, seguimiento.mensaje, seguimiento.correo)
                         : '';
                       return (
                         <div className="flex items-center gap-2">
@@ -1225,6 +1226,13 @@ const LeadsTable = ({
                       {/* WhatsApp con contador de ventana 24h */}
                       <WhatsAppButton lead={lead} size={18} onCrearRespond={handleCrearRespond} />
                       <WhatsAppWebButton telefono={lead.telefono} size={18} />
+                      <LlamarButton
+                        telefono={lead.telefono}
+                        nombre={lead.nombre}
+                        cardId={lead.card_id}
+                        size={18}
+                        className="p-2.5 rounded-xl transition-all duration-200"
+                      />
 
                       {/* Marcar como pendiente */}
                       {onMarcarNoRevisado && (

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectContacts, formatEmail, formatPhone, joinForClipboard, nextContactPage, prefersWhatsAppApp, whatsappWebUrl } from './copyContacts.js';
+import { collectContacts, detalleCanalContactos, formatEmail, formatPhone, joinForClipboard, nextContactPage, prefersWhatsAppApp, whatsappWebUrl } from './copyContacts.js';
 
 test('formatPhone deja el internacional todo pegado', () => {
   assert.equal(formatPhone('+57.3173588591'), '+573173588591');
@@ -40,17 +40,30 @@ test('formatEmail no trata notiene@mail.com como correo', () => {
 test('collectContacts no repite y cuenta teléfono y correo por separado', () => {
   const pages = [
     [
-      { telefono: '+57.3001112233', email: 'uno@mdenglish.us' },
-      { telefono: '+573001112233', email: 'UNO@mdenglish.us' },
-      { telefono: '', email: 'solo@mdenglish.us' },
-      { telefono: '+52.5512345678', email: null },
-      { telefono: '+573009990000', email: 'notiene@mail.com' },
+      { card_id: '1', telefono: '+57.3001112233', email: 'uno@mdenglish.us', fase_nombre_pipefy: 'Nuevo', etapa_funnel: 'Gestión' },
+      { card_id: '2', telefono: '+573001112233', email: 'UNO@mdenglish.us' },
+      { card_id: '3', telefono: '', email: 'solo@mdenglish.us' },
+      { card_id: '4', telefono: '+52.5512345678', email: null },
+      { card_id: '5', telefono: '+573009990000', email: 'notiene@mail.com' },
     ],
   ];
   assert.deepEqual(collectContacts(pages), {
     phones: ['+573001112233', '+525512345678', '+573009990000'],
     emails: ['uno@mdenglish.us', 'solo@mdenglish.us'],
+    leadsCorreo: [
+      { card_id: '1', email: 'uno@mdenglish.us', fase: 'Nuevo', etapa_funnel: 'Gestión' },
+      { card_id: '2', email: 'UNO@mdenglish.us', fase: null, etapa_funnel: null },
+      { card_id: '3', email: 'solo@mdenglish.us', fase: null, etapa_funnel: null },
+    ],
+    totalLeads: 5,
+    leadsConTelefono: 4,
   });
+});
+
+test('el detalle del canal junta contactos únicos y leads', () => {
+  assert.equal(detalleCanalContactos({ contactos: 12, leads: 41, tipo: 'email' }), '12 correos · 41 leads');
+  assert.equal(detalleCanalContactos({ contactos: 1, leads: 1, tipo: 'email' }), '1 correo · 1 lead');
+  assert.equal(detalleCanalContactos({ contactos: 17, leads: 20, tipo: 'phone' }), '17 números · 20 leads');
 });
 
 test('nextContactPage pagina de a mil y corta a los 15.000', () => {

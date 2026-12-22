@@ -46,14 +46,19 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede filtrar por los que tienen novedades sin leer, los que tienen ventana de WhatsApp abierta y los que tienen recordatorio activo.
 - Se puede limpiar todos los filtros de un golpe.
 - Si se baja por la página y el header tapa los filtros, esos mismos filtros se meten en el header para poder cambiarlos sin volver arriba. El menú que se abre desde ahí es uno solo y filtra igual que el de arriba.
-- Al entrar a Gestión, el total de leads y el conteo de cada etapa salen de la base, sin descargar la lista completa. Esos números respetan fecha, comercial, tag, fuente, país, referido, WhatsApp, nuevos, hot, EMDI y gestión de WhatsApp. La categoría de seguimiento sigue cruzando los comentarios.
-- En **Gestión**, el botón **Copiar contactos** abre un recuadro con WhatsApp y correo. Copia todos los leads que cumplen los filtros, no solo la página visible. Junto a cada opción va cuántos hay: el número y el correo pueden no coincidir si a un lead le falta uno de los dos. El correo sale listo para pegar en el campo Para de Gmail. No entra el comodín `notiene@mail.com`. El teléfono sale internacional y pegado, por ejemplo +573173588591. La consulta va de a 1.000 y se detiene a los 15.000 para no recargar el portal.
+- Al entrar a Gestión, el total de leads y el conteo de cada etapa salen de la base, sin descargar la lista completa. Esos números respetan fecha, comercial, tag, fuente, país, referido, búsqueda, WhatsApp, nuevos, hot, EMDI y gestión de WhatsApp. La categoría de seguimiento sigue cruzando los comentarios.
+- En **Gestión** hay dos botones: **Copiar teléfonos** y **Copiar correos**. Cada uno abre su recuadro y usa todos los leads que cumplen los filtros, no solo la página visible. En el recuadro van los contactos únicos y los leads: por ejemplo `12 correos · 41 leads`, porque varios leads pueden compartir el mismo correo o el mismo número. La consulta va de a 1.000 y se detiene a los 15.000 para no recargar el portal.
+- **Copiar teléfonos** muestra el ícono de teléfono, el conteo y el botón **Copiar**. El teléfono sale internacional y pegado, por ejemplo +573173588591.
+- **Copiar correos** tiene alto fijo. El correo sale listo para pegar en el campo Para de Gmail. No entra el comodín `notiene@mail.com`.
+- En **Copiar correos** hay que poner el asunto: se escribe uno nuevo o se elige uno ya enviado. El listado de asuntos se abre encima del recuadro. El botón es **Generar seguimiento** y queda apagado mientras el asunto esté vacío.
+- Al pulsar **Generar seguimiento** se copian los correos que faltan y, en cada lead de ese envío, se crea un seguimiento `CE.` con el texto `Se envió correo con el asunto "XXXX"`. En el portal el asunto se ve entre comillas. El asunto queda también en `asunto_correo`.
+- Si se elige un asunto ya enviado y a algunos leads ya se les registró ese mismo asunto, el recuadro dice cuántos leads filtró la búsqueda, cuántos ya lo recibieron, y que al pulsar Generar seguimiento se excluyen para no reenviar el mismo correo. Los correos que se copian pueden ser menos que esos leads, porque el portapapeles no repite un mismo correo. El seguimiento se crea por lead. Después de generar, ese aviso se oculta y solo queda el mensaje de éxito. El cruce mira el lead, la sigla `CE.` y `asunto_correo`. Si ya lo recibieron todos, **Generar seguimiento** no se activa. El comentario va por lead; el portapapeles sigue con correos únicos.
 
 ---
 
 ## 4. La tabla de leads (el día a día)
 
-- Se puede ver todos los leads con su etapa actual y el último seguimiento que les hicieron, sin abrir cada ficha. Ese preview usa el mismo detalle que la ficha: categoría, y si hay siglas de mensaje y/o llamada, `(MNC. - LNC.)` delante del texto. Si no cabe, se corta con puntos suspensivos.
+- Se puede ver todos los leads con su etapa actual y el último seguimiento que les hicieron, sin abrir cada ficha. Ese preview usa el mismo detalle que la ficha: categoría, y si hay siglas de mensaje, llamada y/o correo, `(MNC. - LNC. - CE.)` delante del texto. Si no cabe, se corta con puntos suspensivos.
 - Se puede ordenar por columnas, por ejemplo por fecha de última actualización.
 - Se puede filtrar por etapa del embudo con chips agrupados (gestión, pitch, matrícula, etc.).
 - Se puede separar los que están sin gestionar de los que ya se gestionaron.
@@ -63,6 +68,9 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede cambiar la etapa del lead desde la misma fila, y el cambio queda reflejado en Pipefy.
 - Se puede abrir la conversación del lead en Respond.io, o crearle el contacto ahí mismo si todavía no existe.
 - También se puede abrir la conversación con el lead desde la fila (isotipo verde). En el computador entra directo a WhatsApp Web, sin la página que pregunta si quieres abrir la aplicación. En el celular abre la app de WhatsApp. Si no hay teléfono, el botón no abre nada. Respond.io se queda al lado.
+- Desde la fila se puede llamar al lead. Solo llama quien tiene la credencial de Telnyx en su usuario; si no hay teléfono, el botón no hace nada. Solo puede haber una llamada a la vez.
+- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead.
+- En Chrome de computador, si se cambia a otra pestaña, esa tarjeta puede quedar encima en una ventanita. En la oficina publicada (https) Chrome la abre sola; el botón de sacar ventana queda por si hace falta. En la oficina local por http hay que pulsar ese botón, porque Chrome no abre sola la ventanita fuera de https. Al volver a la pestaña de la oficina, la ventanita se cierra y la tarjeta vuelve abajo a la derecha.
 - Se puede indicar si ese lead se gestiona por Respond.io o por el WhatsApp personal del comercial.
 - Se puede activar los recordatorios automáticos desde la fila, cuando la etapa lo permite.
 - Se puede seleccionar varias filas y marcarlas como leídas o no leídas en bloque.
@@ -84,6 +92,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede copiar los datos del lead al portapapeles.
 - Se puede escribirle por WhatsApp desde la ficha, con el contador de la ventana de 24 horas a la vista.
 - Desde la ficha también se puede abrir la conversación con el lead, igual que en la tabla: WhatsApp Web en el computador y la app en el celular.
+- Desde la ficha también se puede llamar, con el mismo botón y la misma tarjeta de la tabla.
 - Cuando el lead ya está listo para agendar, aparece un aviso con el link de agenda del comercial asignado.
 - Cuando el lead ya tiene pitch agendado, aparece la fecha y el link de la reunión.
 - Se puede pedir un resumen del lead hecho con inteligencia artificial, y volverlo a generar cuando haya información nueva.
@@ -95,9 +104,9 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 
 - Se puede ver todo el historial de seguimientos como una conversación, de lo más nuevo a lo más viejo.
 - Se puede filtrar los seguimientos por categoría.
-- Se puede escribir un seguimiento nuevo eligiendo categoría. El detalle (texto libre) es opcional: con las siglas de llamada y/o mensaje basta.
-- Al crear un seguimiento hay que marcar el resultado de la llamada (LNC., LC., LA., LNE.) y/o del mensaje de WhatsApp (MC., MNC., MA., MNE.). LNE. y MNE. son número errado. Por defecto vienen MNC. y LNC. Puede ser uno o los dos; sin al menos uno no se guarda.
-- Esos resultados quedan en las columnas `llamada` y `mensaje` de `comentarios`. En el historial de la ficha y en la columna de seguimiento de la tabla el Detalle sale como `(MNC. - LNC.)` y, si hay texto, después el detalle. Si el comercial no escribió detalle, se muestran solo las siglas.
+- Se puede escribir un seguimiento nuevo eligiendo categoría. El detalle (texto libre) es opcional: con las siglas de llamada, mensaje y/o correo basta.
+- Al crear un seguimiento hay que marcar el resultado de la llamada (LNC., LC., LA., LNE.), del mensaje de WhatsApp (MC., MNC., MA., MNE.) y/o del correo (`CE.`, correo enviado). LNE. y MNE. son número errado. Por defecto vienen MNC. y LNC.; el correo viene en N/A. Puede ser uno, dos o los tres; sin al menos uno no se guarda. Un seguimiento solo de correo no obliga a poner LNC. ni MNC. Si se marca `CE.`, hay que escribir el asunto; queda en `asunto_correo`. Si el detalle va vacío, el texto queda `Se envió correo con el asunto "XXXX"`.
+- Esos resultados quedan en las columnas `llamada`, `mensaje`, `correo` y `asunto_correo` de `comentarios`. En el historial de la ficha y en la columna de seguimiento de la tabla el Detalle sale como `(MNC. - LNC.)` o `(CE.)` y, si hay texto, después el detalle. Si el comercial no escribió detalle, se muestran solo las siglas.
 - Si el seguimiento nació de un Recordatorio, el Detalle también muestra esas siglas delante de la observación. Se leen de `recordatorios` cuando el comentario no las trae (el disparador de la base suele copiar solo el texto).
 - Cada seguimiento que se escribe en el portal también queda registrado en Respond.io, para que quien atienda el chat lo vea.
 - Los seguimientos quedan marcados según de dónde salieron: gestión normal, resultado de pitch o recordatorio.
@@ -107,7 +116,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 ## 7. Recordatorios que programa el comercial
 
 - Se puede programar un recordatorio para volver a contactar al lead, con fecha, hora y, si hace falta, una nota del motivo. El detalle es opcional.
-- Al programarlo también hay que marcar llamada y/o mensaje, igual que en el seguimiento (por defecto MNC. y LNC.). Quedan en `llamada` y `mensaje` de `recordatorios`. El historial de Seguimiento (Detalle) y el historial de Recordatorio las muestran delante del texto / observación (o solas, si no hay nota), también en recordatorios que ya estaban guardados.
+- Al programarlo también hay que marcar llamada, mensaje y/o correo, igual que en el seguimiento (por defecto MNC., LNC. y correo en N/A). Si se marca `CE.`, hay que escribir el asunto. Quedan en `llamada`, `mensaje`, `correo` y `asunto_correo` de `recordatorios`. El historial de Seguimiento (Detalle) y el historial de Recordatorio las muestran delante del texto / observación (o solas, si no hay nota), también en recordatorios que ya estaban guardados.
 - Al programarlo, el lead queda marcado como gestionado.
 - Se puede ver el historial de recordatorios con su estado: programado, vencido o cancelado.
 - Se puede ver todos los recordatorios en un calendario, con colores distintos para los vencidos, los de hoy y los que vienen.
@@ -253,7 +262,7 @@ Mide personas, no intentos. Tres seguimientos al mismo lead el mismo día son un
 
 El resultado del día no es el último intento: gana el más cerca del agendamiento. Llamada: LA > LC > LNC > LNE. WhatsApp: MA > MC > MNC > MNE. LNE./MNE. son número errado: salen en un KPI y como cuarto tramo ámbar en las barras de Llamadas y WhatsApp. No cuentan como contestación, efectividad ni “no contestó”, y no entran al heatmap ni a las cubetas. Contestación y efectividad se calculan sin quienes solo tuvieron número errado.
 
-Los números salen de `comentarios.llamada` / `comentarios.mensaje`. Si el recordatorio no dejó comentario con sigla, se usa `recordatorios`. Un job a medianoche Colombia (`fn_contacto_materializar`, pg_cron 05:00 UTC) arma `contacto_intento` (cada intento con hora) y `contacto_diario` (la persona del día). Hay datos desde el 4 nov 2026, cuando nacieron las siglas.
+Los números salen de `comentarios.llamada` / `comentarios.mensaje`. Si el recordatorio no dejó comentario con sigla, se usa `recordatorios`. Un seguimiento solo con `CE.` no entra en estas métricas. Un job a medianoche Colombia (`fn_contacto_materializar`, pg_cron 05:00 UTC) arma `contacto_intento` (cada intento con hora) y `contacto_diario` (la persona del día). Hay datos desde el 4 nov 2026, cuando nacieron las siglas.
 
 Arriba: personas contactadas (persona × día: si el mismo lead se contactó tres días, cuenta 3), contestación, efectividad, número errado, agendamientos (si agendó por llamada y WhatsApp el mismo día cuenta 1; en la semana se suman los días) y seguimientos por persona. Luego las barras de llamada y WhatsApp (no contestaron, contestaron, efectivas, número errado), tres cubetas (1 / 2 / 3 o más seguimientos ese día, con su % de contestación) y un heatmap hora × día de la semana. Cada día tiene tres subfilas juntas: Contestaron, Agendaron y No contestaron, para ver si a las 13:00 contestan o solo es la hora en que llaman. Un filete y un fondo suave separan un día del siguiente. Toggle Llamada / WhatsApp / Ambos. El país y el comercial recortan el mapa. Clic en un tramo de Llamadas o WhatsApp abre las personas con las mismas columnas que Tiempo a contacto (creación, primer seguimiento del lead, sigla LNC./MC./etc., tiempo). Clic en una cubeta o una celda abre esas personas.
 
@@ -284,7 +293,8 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 | Pipefy | Etapas del lead. El portal las cambia y Pipefy queda sincronizado. |
 | Respond.io | Conversaciones de WhatsApp, crear contactos, dejar registrados los seguimientos. |
 | WhatsApp | Ventana de 24 horas, recordatorios automáticos y de pitch. |
-| n8n | Orquesta todo lo que sale del portal hacia afuera (mensajes, cambios de etapa, resúmenes). |
+| n8n | Orquesta todo lo que sale del portal hacia afuera (mensajes, cambios de etapa, resúmenes, token de llamada). |
+| Telnyx | Llamadas de voz desde la tabla y desde la ficha. |
 | Agenda del comercial | Link de booking para que el lead agende, y link de la reunión. |
 | Link de pago | Se envía desde la presentación, con el plan elegido. |
 | Contrato | Se envía desde la presentación. |
