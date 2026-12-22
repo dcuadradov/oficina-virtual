@@ -51,15 +51,25 @@ export function formatEmail(raw) {
 export function collectContacts(pages) {
   const phones = [];
   const emails = [];
+  const leadsCorreo = [];
   const seenPhones = new Set();
   const seenEmails = new Set();
+  const seenLeads = new Set();
+  const seenLeadsTelefono = new Set();
+  const seenLeadsFiltro = new Set();
 
   for (const page of pages) {
     for (const row of page || []) {
+      if (row?.card_id && !seenLeadsFiltro.has(row.card_id)) {
+        seenLeadsFiltro.add(row.card_id);
+      }
       const phone = formatPhone(row?.telefono);
       if (phone && !seenPhones.has(phone)) {
         seenPhones.add(phone);
         phones.push(phone);
+      }
+      if (phone && row?.card_id && !seenLeadsTelefono.has(row.card_id)) {
+        seenLeadsTelefono.add(row.card_id);
       }
       const email = formatEmail(row?.email);
       if (email) {
@@ -68,11 +78,35 @@ export function collectContacts(pages) {
           seenEmails.add(key);
           emails.push(email);
         }
+        if (row?.card_id && !seenLeads.has(row.card_id)) {
+          seenLeads.add(row.card_id);
+          leadsCorreo.push({
+            card_id: row.card_id,
+            email,
+            fase: row.fase_nombre_pipefy || null,
+            etapa_funnel: row.etapa_funnel || null,
+          });
+        }
       }
     }
   }
 
-  return { phones, emails };
+  return {
+    phones,
+    emails,
+    leadsCorreo,
+    totalLeads: seenLeadsFiltro.size,
+    leadsConTelefono: seenLeadsTelefono.size,
+  };
+}
+
+export function detalleCanalContactos({ contactos, leads, tipo }) {
+  const nContactos = Number(contactos) || 0;
+  const nLeads = Number(leads) || 0;
+  const unidad = tipo === 'phone'
+    ? `${nContactos} número${nContactos === 1 ? '' : 's'}`
+    : `${nContactos} correo${nContactos === 1 ? '' : 's'}`;
+  return `${unidad} · ${nLeads} lead${nLeads === 1 ? '' : 's'}`;
 }
 
 export function joinForClipboard(values) {

@@ -1175,7 +1175,7 @@ const LeadsTable = ({
                       const seguimiento = ultimosSeguimientos[lead.card_id];
                       const categoria = seguimiento?.categoria || 'Otro';
                       const detalle = seguimiento
-                        ? textoDetalleConCanal(seguimiento.texto, seguimiento.llamada, seguimiento.mensaje)
+                        ? textoDetalleConCanal(seguimiento.texto, seguimiento.llamada, seguimiento.mensaje, seguimiento.correo)
                         : '';
                       return (
                         <div className="flex items-center gap-2">

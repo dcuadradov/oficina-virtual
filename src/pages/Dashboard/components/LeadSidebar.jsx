@@ -50,6 +50,7 @@ import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
 import LlamarButton from '../telnyx/LlamarButton';
 import { OPCIONES_LLAMADA, OPCIONES_MENSAJE, SIGLA_LLAMADA_DEFAULT, SIGLA_MENSAJE_DEFAULT, camposCanal, enriquecerComentarioConCanal, tieneSiglaCanal as haySiglaCanal, textoDetalleConCanal } from '../canalSiglas';
+import { SIGLA_CORREO, asuntoCorreoParaGuardar, textoCorreoEnviado } from '../correoSeguimiento';
 import { listPresentationRuns } from '../../../lib/presentation/runs';
 
 /**
@@ -346,7 +347,7 @@ function CanalSiglaSelect({ icon, value, options, placeholder, open, onToggle, o
         )}
       </button>
       {open && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg z-50 overflow-hidden">
+        <div className="absolute bottom-full left-0 right-0 mb-1 bg-white rounded-xl border border-slate-200 shadow-lg z-50 overflow-hidden">
           {options.map((opt) => (
             <button
               key={opt}
@@ -673,6 +674,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   const [categoriaBusqueda, setCategoriaBusqueda] = useState('');
   const [siglaLlamada, setSiglaLlamada] = useState(SIGLA_LLAMADA_DEFAULT);
   const [siglaMensaje, setSiglaMensaje] = useState(SIGLA_MENSAJE_DEFAULT);
+  const [siglaCorreo, setSiglaCorreo] = useState(null);
+  const [asuntoCorreo, setAsuntoCorreo] = useState('');
   const [siglaDropdownOpen, setSiglaDropdownOpen] = useState(null);
   
   // Filtros de comentarios
@@ -2470,7 +2473,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
           .range(from, to),
         supabase
           .from('recordatorios')
-          .select('id, observacion, llamada, mensaje, created_at')
+          .select('id, observacion, llamada, mensaje, correo, created_at')
           .eq('lead_id', lead.card_id),
       ]);
       
@@ -2503,7 +2506,9 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
     }
   };
 
-  const tieneSiglaCanal = haySiglaCanal(siglaLlamada, siglaMensaje);
+  const tieneSiglaCanal = haySiglaCanal(siglaLlamada, siglaMensaje, siglaCorreo);
+  const asuntoCorreoGuardado = asuntoCorreoParaGuardar(siglaCorreo, asuntoCorreo);
+  const puedeGuardarCanal = tieneSiglaCanal && (!siglaCorreo || Boolean(asuntoCorreoGuardado));
 
   const cerrarSiglaDropdown = (which) => {
     setCategoriaDropdownOpen(false);
@@ -2513,7 +2518,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   const renderCanalSiglas = () => (
     <div className="mb-3">
       <label className="text-xs text-slate-500 mb-1.5 block font-medium">
-        Llamada o mensaje <span className="text-slate-400 font-normal">(obligatorio, uno o ambos)</span>
+        Llamada, mensaje o correo <span className="text-slate-400 font-normal">(obligatorio, al menos uno)</span>
       </label>
       <div className="flex gap-2">
         <CanalSiglaSelect
@@ -2542,7 +2547,34 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
           }}
           accentClass="text-[#25D366]"
         />
+        <CanalSiglaSelect
+          icon={<Mail size={16} />}
+          value={siglaCorreo}
+          options={['N/A', SIGLA_CORREO]}
+          placeholder="N/A"
+          open={siglaDropdownOpen === 'correo'}
+          onToggle={() => cerrarSiglaDropdown('correo')}
+          onChange={(opt) => {
+            const siguiente = !opt || opt === 'N/A' ? null : opt;
+            setSiglaCorreo(siguiente);
+            if (!siguiente) setAsuntoCorreo('');
+            setSiglaDropdownOpen(null);
+          }}
+          accentClass="text-[#1717AF]"
+        />
       </div>
+      {siglaCorreo && (
+        <label className="mt-2 block">
+          <span className="text-xs text-slate-500 font-medium">Asunto del correo</span>
+          <input
+            type="text"
+            value={asuntoCorreo}
+            onChange={(e) => setAsuntoCorreo(e.target.value)}
+            placeholder="Asunto"
+            className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1717AF]/20 focus:border-[#1717AF]"
+          />
+        </label>
+      )}
     </div>
   );
 
@@ -2551,12 +2583,12 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
     if (!lead?.card_id) return;
     if (enviandoMensaje) return;
     // El detalle es opcional: con llamada y/o mensaje basta.
-    if (!siglaLlamada && !siglaMensaje) return;
+    if (!puedeGuardarCanal) return;
     
     try {
       setEnviandoMensaje(true);
       
-      const textoFinal = nuevoMensaje.trim() || null;
+      const textoFinal = nuevoMensaje.trim() || (asuntoCorreoGuardado ? textoCorreoEnviado(asuntoCorreoGuardado) : null);
       
       const nuevoComentario = {
         lead_id: lead.card_id,
@@ -2566,7 +2598,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         fase: lead.fase_nombre_pipefy || null,
         etapa_funnel: lead.etapa_funnel || null,
         categoria: categoriaSeleccionada || 'Otro',
-        ...camposCanal(siglaLlamada, siglaMensaje),
+        ...camposCanal(siglaLlamada, siglaMensaje, siglaCorreo),
+        asunto_correo: asuntoCorreoGuardado,
       };
       
       const { data, error } = await supabase
@@ -2593,7 +2626,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
             fase: lead.fase_nombre_pipefy || null,
             etapa_funnel: lead.etapa_funnel || null,
             categoria: categoriaSeleccionada || 'Otro',
-            ...camposCanal(siglaLlamada, siglaMensaje),
+            ...camposCanal(siglaLlamada, siglaMensaje, siglaCorreo),
+            asunto_correo: asuntoCorreoGuardado,
             created_at: data.created_at,
             lead_nombre: lead.nombre,
             lead_telefono: lead.telefono,
@@ -2619,6 +2653,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setCategoriaSeleccionada('Otro'); // Reset a default
       setSiglaLlamada(SIGLA_LLAMADA_DEFAULT);
       setSiglaMensaje(SIGLA_MENSAJE_DEFAULT);
+      setSiglaCorreo(null);
+      setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       
       // Toast de éxito (unificado si Respond respondió ok)
@@ -2658,6 +2694,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setFiltroFase(null);
       setSiglaLlamada(SIGLA_LLAMADA_DEFAULT);
       setSiglaMensaje(SIGLA_MENSAJE_DEFAULT);
+      setSiglaCorreo(null);
+      setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       fetchRecordatorios(0, true);
       
@@ -2816,6 +2854,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setErrorRecordatorio(null);
       setSiglaLlamada(SIGLA_LLAMADA_DEFAULT);
       setSiglaMensaje(SIGLA_MENSAJE_DEFAULT);
+      setSiglaCorreo(null);
+      setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       setSubTabRecordatorio('programar'); // Siempre iniciar en "Programar"
       
@@ -3007,8 +3047,12 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   // Función para programar recordatorio
   const handleProgramarRecordatorio = async () => {
     if (!fechaSeleccionada || !lead?.card_id) return;
-    if (!siglaLlamada && !siglaMensaje) {
-      setErrorRecordatorio('Elige el resultado de la llamada o del mensaje');
+    if (!siglaLlamada && !siglaMensaje && !siglaCorreo) {
+      setErrorRecordatorio('Elige llamada, mensaje o correo');
+      return;
+    }
+    if (siglaCorreo && !asuntoCorreoGuardado) {
+      setErrorRecordatorio('Escribe el asunto del correo');
       return;
     }
     
@@ -3036,7 +3080,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       fechaCompleta.setHours(hora24, minutos, 0, 0);
       
       // Crear recordatorio (el trigger en BD creará el comentario automáticamente)
-      const observacionFinal = textoRecordatorio.trim() || null;
+      const observacionFinal = textoRecordatorio.trim() || (asuntoCorreoGuardado ? textoCorreoEnviado(asuntoCorreoGuardado) : null);
       const nuevoRecordatorioData = {
         lead_id: lead.card_id,
         fecha_programada: fechaCompleta.toISOString(),
@@ -3046,7 +3090,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         fase: lead.fase_nombre_pipefy || null,
         etapa_funnel: lead.etapa_funnel || null,
         categoria: categoriaSeleccionada || 'Otro',
-        ...camposCanal(siglaLlamada, siglaMensaje),
+        ...camposCanal(siglaLlamada, siglaMensaje, siglaCorreo),
+        asunto_correo: asuntoCorreoGuardado,
       };
       
       const { error: errorRecordatorioInsert } = await supabase
@@ -3061,18 +3106,21 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         const observacion = nuevoRecordatorioData.observacion;
         const { data: comentariosRec } = await supabase
           .from('comentarios')
-          .select('id, origen, llamada, mensaje, texto')
+          .select('id, origen, llamada, mensaje, correo, asunto_correo, texto')
           .eq('lead_id', lead.card_id)
           .order('created_at', { ascending: false })
           .limit(8);
         const mismoTexto = (c) => String(c.texto || '').trim() === String(observacion || '').trim();
         const destino = (comentariosRec || []).find((c) =>
-          /recordatorio/i.test(c.origen || '') && mismoTexto(c) && !c.llamada && !c.mensaje
+          /recordatorio/i.test(c.origen || '') && mismoTexto(c) && !c.llamada && !c.mensaje && !c.correo
         ) || (comentariosRec || []).find((c) => /recordatorio/i.test(c.origen || '') && mismoTexto(c)) || comentariosRec?.[0];
         if (destino?.id) {
           await supabase
             .from('comentarios')
-            .update(camposCanal(siglaLlamada, siglaMensaje))
+            .update({
+              ...camposCanal(siglaLlamada, siglaMensaje, siglaCorreo),
+              asunto_correo: asuntoCorreoGuardado,
+            })
             .eq('id', destino.id);
         }
       } catch (copyErr) {
@@ -3117,7 +3165,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
             fase: lead.fase_nombre_pipefy || null,
             etapa_funnel: lead.etapa_funnel || null,
             categoria: categoriaSeleccionada || 'Otro',
-            ...camposCanal(siglaLlamada, siglaMensaje),
+            ...camposCanal(siglaLlamada, siglaMensaje, siglaCorreo),
+            asunto_correo: asuntoCorreoGuardado,
             created_at: new Date().toISOString(),
             lead_nombre: lead.nombre,
             lead_telefono: lead.telefono,
@@ -3149,6 +3198,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setPeriodoInput('AM');
       setSiglaLlamada(SIGLA_LLAMADA_DEFAULT);
       setSiglaMensaje(SIGLA_MENSAJE_DEFAULT);
+      setSiglaCorreo(null);
+      setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       fetchRecordatoriosCalendario();
       fetchRecordatorioActivo(); // Actualizar estado de recordatorio activo
@@ -5290,7 +5341,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                                 <span className="font-semibold text-slate-600">Categoría: </span>
                                 <span className="text-[#1717AF]">{comentario.categoria || 'Otro'}</span>
                                 <span className="font-semibold text-slate-600 ml-2">Detalle: </span>
-                                {textoDetalleConCanal(comentario.texto, comentario.llamada, comentario.mensaje)}
+                                {textoDetalleConCanal(comentario.texto, comentario.llamada, comentario.mensaje, comentario.correo)}
                               </p>
                             </div>
                             
@@ -5422,9 +5473,9 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     </div>
                     <button
                       onClick={handleEnviarMensaje}
-                      disabled={enviandoMensaje || !tieneSiglaCanal}
+                      disabled={enviandoMensaje || !puedeGuardarCanal}
                       className={`p-2.5 rounded-xl transition-all duration-200 flex-shrink-0 ${
-                        !enviandoMensaje && tieneSiglaCanal
+                        !enviandoMensaje && puedeGuardarCanal
                           ? 'bg-[#1717AF] text-white hover:bg-[#02214A] shadow-lg shadow-[#1717AF]/20'
                           : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                       }`}
@@ -5437,7 +5488,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     </button>
                   </div>
                   <p className="text-xs text-slate-400 mt-2">
-                    Enter para enviar • El detalle es opcional • Elige llamada o mensaje
+                    Enter para enviar • El detalle es opcional • Elige llamada, mensaje o correo
                   </p>
                 </div>
               </div>
@@ -5462,7 +5513,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
               const minutosValidation = parseInt(minutoInput) || 0;
               const timeIsValid = isTimeValid(fechaSeleccionada, hora24Validation, minutosValidation);
               
-              const canSubmit = fechaSeleccionada && tieneSiglaCanal && !programandoRecordatorio && timeIsValid;
+              const canSubmit = fechaSeleccionada && puedeGuardarCanal && !programandoRecordatorio && timeIsValid;
               
               // Formatear fecha para historial
               const formatFechaHistorial = (dateString) => {
@@ -5557,7 +5608,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                                       
                                       {/* Observación */}
                                       <p className="text-sm text-slate-500 line-clamp-2">
-                                        {textoDetalleConCanal(rec.observacion, rec.llamada, rec.mensaje) || 'Sin observación'}
+                                        {textoDetalleConCanal(rec.observacion, rec.llamada, rec.mensaje, rec.correo) || 'Sin observación'}
                                       </p>
                                     </div>
                                     
@@ -5755,7 +5806,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                                     const detalleDia = textoDetalleConCanal(
                                       recordatorioDelDia.observacion,
                                       recordatorioDelDia.llamada,
-                                      recordatorioDelDia.mensaje
+                                      recordatorioDelDia.mensaje,
+                                      recordatorioDelDia.correo
                                     );
                                     if (!detalleDia) return 'Sin detalle';
                                     return detalleDia.length > 50 ? `${detalleDia.substring(0, 50)}...` : detalleDia;

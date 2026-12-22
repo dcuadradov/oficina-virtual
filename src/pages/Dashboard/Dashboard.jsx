@@ -36,31 +36,14 @@ import Informe from './components/Informe/Informe';
 import Contacto from './components/Contacto/Contacto';
 import { indexMonthConfigs, parseInformeDates } from './components/Informe/informeFiltros';
 import { clicEnDia, comoLista, fijarLista } from '../../utils/fechaSeleccion';
-import { filtroTextoLeads } from './busquedaLeads';
+import { aplicarBusquedaAQuery } from './busquedaLeads';
 import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
 import { TelnyxLlamadaProvider } from './telnyx/TelnyxLlamada';
 import RegistroFichaLlamada from './telnyx/RegistroFichaLlamada';
-import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Copy, Phone } from 'lucide-react';
+import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Mail, Phone } from 'lucide-react';
 
 // Configuración de paginación
 const LEADS_PER_PAGE = 50;
-
-// Búsqueda por palabra clave "Cortesía" → leads.tiene_clase_de_cortesia = 'Si'.
-const CORTESIA_SEARCH_KEYWORD = 'cortesia';
-
-function normalizeSearchKeyword(value) {
-  return (value || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .trim();
-}
-
-function isOnlyCortesiaSearch(query) {
-  const norm = normalizeSearchKeyword(query);
-  if (!norm.includes(CORTESIA_SEARCH_KEYWORD)) return false;
-  return norm.replace(new RegExp(CORTESIA_SEARCH_KEYWORD, 'g'), '').trim() === '';
-}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -128,8 +111,9 @@ export default function Dashboard() {
   // Estado para modal de crear lead
   const [crearLeadModalOpen, setCrearLeadModalOpen] = useState(false);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [copyKind, setCopyKind] = useState('phone');
   const [copyLoading, setCopyLoading] = useState(false);
-  const [copyContacts, setCopyContacts] = useState({ phones: [], emails: [], truncated: false });
+  const [copyContacts, setCopyContacts] = useState({ phones: [], emails: [], leadsCorreo: [], totalLeads: 0, leadsConTelefono: 0, truncated: false });
   
   // Estados para KPIs adicionales
   const [ventanasAbiertas, setVentanasAbiertas] = useState(0);
@@ -774,13 +758,7 @@ export default function Dashboard() {
         q = aplicarPlanFechaAQuery(q, plan, { matriculaIds, rama });
         if (activeFilter !== 'todos') q = q.eq('estado_gestion', activeFilter);
         if (activeEtapas.length > 0) q = q.in('etapa_funnel', activeEtapas);
-        if (searchQuery && searchQuery.trim()) {
-          if (isOnlyCortesiaSearch(searchQuery)) {
-            q = q.eq('tiene_clase_de_cortesia', 'Si');
-          } else {
-            q = q.or(filtroTextoLeads(searchQuery));
-          }
-        }
+        q = aplicarBusquedaAQuery(q, searchQuery);
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
         if (selectedTag.length > 0) q = q.in('label', selectedTag);
         if (selectedFuente.length > 0) q = q.in('fuente_dato', selectedFuente);
@@ -827,7 +805,7 @@ export default function Dashboard() {
 
   // Teléfonos y correos de todos los leads que cumplen los filtros de Gestión.
   const fetchContactos = useCallback(async (fetchId) => {
-    const empty = { phones: [], emails: [], truncated: false };
+    const empty = { phones: [], emails: [], leadsCorreo: [], totalLeads: 0, leadsConTelefono: 0, truncated: false };
     const targetEmail = puedeVerTodos && selectedComercial ? selectedComercial : userEmail;
     if (!targetEmail && !puedeVerTodos) return empty;
     if (esSetter && fasesSetter === null) return empty;
@@ -871,13 +849,7 @@ export default function Dashboard() {
         q = aplicarPlanFechaAQuery(q, plan, { matriculaIds, rama });
         if (activeFilter !== 'todos') q = q.eq('estado_gestion', activeFilter);
         if (activeEtapas.length > 0) q = q.in('etapa_funnel', activeEtapas);
-        if (searchQuery && searchQuery.trim()) {
-          if (isOnlyCortesiaSearch(searchQuery)) {
-            q = q.eq('tiene_clase_de_cortesia', 'Si');
-          } else {
-            q = q.or(filtroTextoLeads(searchQuery));
-          }
-        }
+        q = aplicarBusquedaAQuery(q, searchQuery);
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
         if (selectedTag.length > 0) q = q.in('label', selectedTag);
         if (selectedFuente.length > 0) q = q.in('fuente_dato', selectedFuente);
@@ -912,7 +884,7 @@ export default function Dashboard() {
         buildContactosQuery,
         plan,
         matriculaIds,
-        'telefono, email',
+        'card_id, telefono, email, fase_nombre_pipefy, etapa_funnel',
         {
           pageSize: CONTACT_PAGE_SIZE,
           maxRows: MAX_CONTACT_ROWS,
@@ -928,11 +900,12 @@ export default function Dashboard() {
     }
   }, [userEmail, puedeVerTodos, selectedComercial, activeFilter, activeEtapas, searchQuery, selectedCategoria, selectedTag, selectedFuente, selectedPais, selectedReferido, filtroWhatsApp, filtroNuevosLeads, nuevosLeadsCardIds, filtroHot, filtroEmdi, filtroGestionWA, parseDateFilters, dateFilterField, esSetter, fasesSetter, aplicarVisibilidadFases]);
 
-  const handleOpenCopyContacts = async () => {
+  const handleOpenCopyContacts = async (kind) => {
     const fetchId = ++copyFetchId.current;
+    setCopyKind(kind);
     setCopyModalOpen(true);
     setCopyLoading(true);
-    setCopyContacts({ phones: [], emails: [], truncated: false });
+    setCopyContacts({ phones: [], emails: [], leadsCorreo: [], totalLeads: 0, leadsConTelefono: 0, truncated: false });
     try {
       const contacts = await fetchContactos(fetchId);
       if (fetchId !== copyFetchId.current) return;
@@ -1075,6 +1048,8 @@ export default function Dashboard() {
           statsQuery = statsQuery.eq('referido_por', selectedReferido);
         }
 
+        statsQuery = aplicarBusquedaAQuery(statsQuery, searchQuery);
+
         if (filtroWhatsApp === 'abierta') {
           statsQuery = statsQuery
             .not('timestamp_ultimo_mensaje_whatsapp', 'is', null)
@@ -1187,7 +1162,7 @@ export default function Dashboard() {
     } catch (error) {
       console.error('Error cargando estadísticas:', error.message);
     }
-  }, [userEmail, puedeVerTodos, selectedComercial, activeFilter, selectedCategoria, selectedTag, selectedFuente, selectedPais, selectedReferido, filtroWhatsApp, filtroNuevosLeads, nuevosLeadsCardIds, filtroHot, filtroEmdi, filtroGestionWA, parseDateFilters, dateFilterField, esSetter, fasesSetter, aplicarVisibilidadFases]);
+  }, [userEmail, puedeVerTodos, selectedComercial, activeFilter, selectedCategoria, selectedTag, selectedFuente, selectedPais, selectedReferido, searchQuery, filtroWhatsApp, filtroNuevosLeads, nuevosLeadsCardIds, filtroHot, filtroEmdi, filtroGestionWA, parseDateFilters, dateFilterField, esSetter, fasesSetter, aplicarVisibilidadFases]);
 
   // Función para obtener leads paginados
   const fetchLeads = useCallback(async (silent = false, page = 0) => {
@@ -1245,13 +1220,7 @@ export default function Dashboard() {
         q = aplicarPlanFechaAQuery(q, plan, { matriculaIds, rama });
         if (activeFilter !== 'todos') q = q.eq('estado_gestion', activeFilter);
         if (activeEtapas.length > 0) q = q.in('etapa_funnel', activeEtapas);
-        if (searchQuery && searchQuery.trim()) {
-          if (isOnlyCortesiaSearch(searchQuery)) {
-            q = q.eq('tiene_clase_de_cortesia', 'Si');
-          } else {
-            q = q.or(filtroTextoLeads(searchQuery));
-          }
-        }
+        q = aplicarBusquedaAQuery(q, searchQuery);
         if (cardIdsConCategoria) q = q.in('card_id', cardIdsConCategoria);
         if (selectedTag.length > 0) q = q.in('label', selectedTag);
         if (selectedFuente.length > 0) q = q.in('fuente_dato', selectedFuente);
@@ -1346,12 +1315,12 @@ export default function Dashboard() {
         const [{ data: comentarios, error: errorComentarios }, { data: recs }] = await Promise.all([
           supabase
             .from('comentarios')
-            .select('lead_id, texto, created_at, categoria, llamada, mensaje, origen')
+            .select('lead_id, texto, created_at, categoria, llamada, mensaje, correo, origen')
             .in('lead_id', cardIds)
             .order('created_at', { ascending: false }),
           supabase
             .from('recordatorios')
-            .select('lead_id, observacion, llamada, mensaje, created_at')
+            .select('lead_id, observacion, llamada, mensaje, correo, created_at')
             .in('lead_id', cardIds),
         ]);
 
@@ -1756,11 +1725,19 @@ export default function Dashboard() {
                 >
                   <button
                     type="button"
-                    onClick={handleOpenCopyContacts}
+                    onClick={() => handleOpenCopyContacts('phone')}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]"
                   >
-                    <Copy size={16} />
-                    Copiar contactos
+                    <Phone size={16} />
+                    Copiar teléfonos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCopyContacts('email')}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]"
+                  >
+                    <Mail size={16} />
+                    Copiar correos
                   </button>
                 </DashboardFilters>
 
@@ -2182,10 +2159,16 @@ export default function Dashboard() {
       <CopyContactsModal
         isOpen={copyModalOpen}
         onClose={handleCloseCopyContacts}
+        kind={copyKind}
         loading={copyLoading}
         phones={copyContacts.phones}
         emails={copyContacts.emails}
+        leadsCorreo={copyContacts.leadsCorreo || []}
+        totalLeads={copyContacts.totalLeads || 0}
+        leadsConTelefono={copyContacts.leadsConTelefono || 0}
         truncated={copyContacts.truncated}
+        userEmail={userEmail}
+        onGenerado={() => fetchLeads(true, currentPage)}
       />
     </div>
     </TelnyxLlamadaProvider>
