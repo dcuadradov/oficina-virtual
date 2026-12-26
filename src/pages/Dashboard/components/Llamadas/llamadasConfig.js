@@ -9,13 +9,19 @@ const VACIO = {
   ventanas: VENTANAS_SEMILLA,
   causas: {},
   estados: {},
+  comerciales: [],
 };
 
 let cache = null;
 let carga = null;
 
 function configVacia() {
-  return { ...VACIO, causas: { ...VACIO.causas }, estados: { ...VACIO.estados } };
+  return {
+    ...VACIO,
+    causas: { ...VACIO.causas },
+    estados: { ...VACIO.estados },
+    comerciales: [...VACIO.comerciales],
+  };
 }
 
 export async function cargarConfigLlamadas({ forzar = false } = {}) {
@@ -28,11 +34,13 @@ export async function cargarConfigLlamadas({ forzar = false } = {}) {
       ventanasRes,
       causasRes,
       estadosRes,
+      comercialesRes,
     ] = await Promise.all([
       supabase.from('llamadas_config').select('*').eq('id', 1).maybeSingle(),
       supabase.from('llamadas_ventana').select('*').order('orden'),
       supabase.from('llamadas_causa').select('*'),
       supabase.from('llamadas_estado_contacto').select('*').order('orden'),
+      supabase.from('llamadas_comercial').select('email'),
     ]);
 
     if (cfgRes.error || !cfgRes.data) {
@@ -51,6 +59,10 @@ export async function cargarConfigLlamadas({ forzar = false } = {}) {
       estados[fila.codigo] = fila.texto;
     });
 
+    const comerciales = (comercialesRes.error ? [] : (comercialesRes.data || []))
+      .map((fila) => String(fila.email || '').trim().toLowerCase())
+      .filter(Boolean);
+
     cache = {
       activo: Boolean(cfgRes.data.activo),
       zona: cfgRes.data.zona || VACIO.zona,
@@ -59,6 +71,7 @@ export async function cargarConfigLlamadas({ forzar = false } = {}) {
       ventanas: ventanas.length > 0 ? ventanas : VENTANAS_SEMILLA,
       causas,
       estados,
+      comerciales,
     };
     fijarCatalogoVentanas({ zona: cache.zona, ventanas: cache.ventanas });
     return cache;
