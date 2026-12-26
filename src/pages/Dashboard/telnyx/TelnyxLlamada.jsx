@@ -12,8 +12,10 @@ import { pedirTokenTelnyx } from './pedirToken';
 import { estadoUiDesdeTelnyx, formatearDuracion, llamadaEnCurso, llamadaVisible } from './estadoLlamada';
 import {
   abrirVentanaPip,
+  ajustarVentanaPipAlContenido,
   cerrarVentanaPip,
   soportaPipDocumento,
+  TAMANO_PIP_CLASIFICADO,
   ventanaPipAbierta,
 } from './pipLlamada';
 import {
@@ -130,7 +132,6 @@ export function TelnyxLlamadaProvider({ children }) {
     callRef.current = null;
     ocupadoRef.current = false;
     setMuted(false);
-    limpiarMediaSesionLlamada();
     if (retenerRef.current) {
       setStatus('terminada');
       onCierreRef.current?.(cierre);
@@ -194,6 +195,7 @@ export function TelnyxLlamadaProvider({ children }) {
     colgoAppRef.current = false;
     llegoActiveRef.current = false;
     cierreRef.current = null;
+    visibleRef.current = true;
     setUltimoCierre(null);
 
     setErrorMensaje('');
@@ -274,13 +276,13 @@ export function TelnyxLlamadaProvider({ children }) {
     }
   }, [traerAlFrente]);
 
-  const sacarVentana = useCallback(async () => {
-    if (!visibleRef.current || !soportaPipDocumento()) return;
+  const sacarVentana = useCallback(async ({ desdeGesto = false } = {}) => {
+    if ((!visibleRef.current && !desdeGesto) || !soportaPipDocumento()) return;
     if (ventanaPipAbierta() && pipRaizRef.current) return;
 
     try {
       const { pipWindow, raiz } = await abrirVentanaPip(
-        retenerRef.current ? { width: 360, height: 420 } : undefined,
+        retenerRef.current ? TAMANO_PIP_CLASIFICADO : undefined,
       );
       pipRaizRef.current = raiz;
       setPipRaiz(raiz);
@@ -310,12 +312,29 @@ export function TelnyxLlamadaProvider({ children }) {
     });
 
     return () => limpiarMediaSesionLlamada();
-  }, [visible, sacarVentana, colgar, toggleMute]);
+  }, [visible, status, sacarVentana, colgar, toggleMute]);
 
   useEffect(() => {
     if (!visible) return;
     actualizarMediaSesionLlamada({ nombre: leadNombre, muted });
   }, [visible, muted, leadNombre]);
+
+  useEffect(() => {
+    if (!pipRaiz) return undefined;
+    const pipWindow = pipRaiz.ownerDocument.defaultView;
+    if (!pipWindow) return undefined;
+
+    const ajustar = () => ajustarVentanaPipAlContenido();
+    const id = pipWindow.requestAnimationFrame(ajustar);
+    const observer = new pipWindow.ResizeObserver(ajustar);
+    observer.observe(pipRaiz);
+    if (pipRaiz.firstElementChild) observer.observe(pipRaiz.firstElementChild);
+
+    return () => {
+      pipWindow.cancelAnimationFrame(id);
+      observer.disconnect();
+    };
+  }, [pipRaiz, status, visible, retenerAlColgar, errorMensaje]);
 
   useEffect(() => () => {
     try {
@@ -396,14 +415,13 @@ export function TelnyxLlamadaProvider({ children }) {
     muted,
     duracion: startedAt ? formatearDuracion(Math.max(0, ahora - startedAt)) : '00:00',
     puedeVolver: Boolean(leadCardId),
-    puedeSacarVentana: soportaPipDocumento(),
     onMute: toggleMute,
     onColgar: colgar,
     onVolver: volverAlLead,
-    onSacarVentana: sacarVentana,
     onCerrarError: () => {
       setErrorMensaje('');
       setStatus('idle');
+      cerrarPip();
     },
   };
 
