@@ -49,6 +49,9 @@ import { actualizarFaseDesdePortal } from '../../../utils/actualizarFaseLead';
 import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
 import LlamarButton from '../telnyx/LlamarButton';
+import SeguimientoTelefonico from './Llamadas/SeguimientoTelefonico';
+import { historialDesdeContactos } from './Llamadas/colasLlamadas';
+import { cargarConfigLlamadas } from './Llamadas/llamadasConfig';
 import { OPCIONES_LLAMADA, OPCIONES_MENSAJE, SIGLA_LLAMADA_DEFAULT, SIGLA_MENSAJE_DEFAULT, camposCanal, enriquecerComentarioConCanal, tieneSiglaCanal as haySiglaCanal, textoDetalleConCanal } from '../canalSiglas';
 import { SIGLA_CORREO, asuntoCorreoParaGuardar, textoCorreoEnviado } from '../correoSeguimiento';
 import { listPresentationRuns } from '../../../lib/presentation/runs';
@@ -763,7 +766,11 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   // Estados para historial de fases
   const [historialFases, setHistorialFases] = useState([]);
   const [loadingHistorialFases, setLoadingHistorialFases] = useState(false);
-  const [historialFasesTab, setHistorialFasesTab] = useState('Gestión'); // 'Gestión' | 'Finalizado'
+  const [historialFasesTab, setHistorialFasesTab] = useState('Gestión'); // 'Gestión' | 'Finalizado' | 'Telefonico'
+  const [cicloTelefonico, setCicloTelefonico] = useState(null);
+  const [cicloTelefonicoCargado, setCicloTelefonicoCargado] = useState(false);
+  const [contactosTelefonicos, setContactosTelefonicos] = useState([]);
+  const [causasLlamada, setCausasLlamada] = useState({});
   const [historialFasesExpanded, setHistorialFasesExpanded] = useState({}); // {nombreFase: boolean}
   const [historialFasesPaginacion, setHistorialFasesPaginacion] = useState({}); // {nombreFase: indice}
   
@@ -2010,6 +2017,34 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
 
     cargarHistorialFases();
   }, [lead?.card_id]);
+
+  useEffect(() => {
+    const cargarSeguimientoTelefonico = async () => {
+      if (!lead?.card_id) {
+        setCicloTelefonico(null);
+        setContactosTelefonicos([]);
+        setCicloTelefonicoCargado(true);
+        return;
+      }
+      setCicloTelefonicoCargado(false);
+      const [{ data: ciclo }, { data: contactos }, config] = await Promise.all([
+        supabase.from('llamadas_ciclo').select('*').eq('lead_id', lead.card_id).maybeSingle(),
+        supabase.from('llamadas_contacto').select('*').eq('lead_id', lead.card_id).order('fecha').order('orden'),
+        cargarConfigLlamadas().catch(() => ({ causas: {} })),
+      ]);
+      setCicloTelefonico(ciclo || null);
+      setContactosTelefonicos(contactos || []);
+      setCausasLlamada(config?.causas || {});
+      setCicloTelefonicoCargado(true);
+    };
+    cargarSeguimientoTelefonico();
+  }, [lead?.card_id, isOpen]);
+
+  useEffect(() => {
+    if (cicloTelefonicoCargado && !cicloTelefonico && historialFasesTab === 'Telefonico') {
+      setHistorialFasesTab('Gestión');
+    }
+  }, [cicloTelefonico, cicloTelefonicoCargado, historialFasesTab]);
 
   // Helper para obtener el valor actual (local o del lead)
   const getFieldValue = (fieldName) => {
@@ -3401,6 +3436,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   useEffect(() => {
     if (isOpen && leadProp?.card_id) {
       setActiveTab(initialTab);
+      if (initialTab === 'historial') setHistorialFasesTab('Telefonico');
     }
   }, [leadProp?.card_id, isOpen, initialTab]);
 
@@ -3690,6 +3726,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
               </div>
             </div>
           </div>
+
 
           {/* Banner "Listo para agendar" - solo cuando el lead está en fases de pitch */}
           {mostrarBotonAgendar && urlBooking && (
@@ -6076,9 +6113,38 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      disabled={!cicloTelefonico}
+                      onClick={() => cicloTelefonico && setHistorialFasesTab('Telefonico')}
+                      title={cicloTelefonico ? 'Seguimiento telefónico' : 'Este lead no tiene seguimiento telefónico'}
+                      className={`px-4 py-2.5 text-sm font-medium transition-all relative ${
+                        !cicloTelefonico
+                          ? 'cursor-not-allowed text-slate-300'
+                          : historialFasesTab === 'Telefonico'
+                            ? 'text-[#1717AF]'
+                            : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      Seguimiento telefónico
+                      {historialFasesTab === 'Telefonico' && cicloTelefonico && (
+                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#1717AF] rounded-full" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
+                {historialFasesTab === 'Telefonico' ? (
+                  cicloTelefonico ? (
+                    <SeguimientoTelefonico
+                      ciclo={cicloTelefonico}
+                      grupos={historialDesdeContactos(contactosTelefonicos)}
+                      causaTexto={causasLlamada[cicloTelefonico.causa]}
+                      diaActual={cicloTelefonico.dia_actual}
+                    />
+                  ) : null
+                ) : (
+                <>
                 {/* Loading state */}
                 {loadingHistorialFases && (
                   <div className="flex items-center justify-center py-12">
@@ -6243,6 +6309,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     </div>
                   );
                 })()}
+                </>
+                )}
               </div>
             )}
 

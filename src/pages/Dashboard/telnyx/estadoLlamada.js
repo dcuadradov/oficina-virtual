@@ -16,3 +16,19 @@ export function formatearDuracion(ms) {
 export function llamadaEnCurso(status) {
   return status === 'conectando' || status === 'marcando' || status === 'sonando' || status === 'activa';
 }
+
+export function llamadaVisible(status) {
+  return llamadaEnCurso(status) || status === 'terminada';
+}
+
+export function estadoUiDesdeTelnyx(state) {
+  if (state === 'requesting' || state === 'trying') return 'marcando';
+  if (state === 'early' || state === 'ringing') return 'sonando';
+  if (state === 'active') return 'activa';
+  return null;
+}
+
+export function mostrarBotonBuzon(status, resultado) {
+  if (resultado && resultado !== 'activa') return false;
+  return llamadaEnCurso(status) || resultado === 'activa';
+}

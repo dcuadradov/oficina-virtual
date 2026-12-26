@@ -69,7 +69,9 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede abrir la conversación del lead en Respond.io, o crearle el contacto ahí mismo si todavía no existe.
 - También se puede abrir la conversación con el lead desde la fila (isotipo verde). En el computador entra directo a WhatsApp Web, sin la página que pregunta si quieres abrir la aplicación. En el celular abre la app de WhatsApp. Si no hay teléfono, el botón no abre nada. Respond.io se queda al lado.
 - Desde la fila se puede llamar al lead. Solo llama quien tiene la credencial de Telnyx en su usuario; si no hay teléfono, el botón no hace nada. Solo puede haber una llamada a la vez.
-- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead.
+- Si el lead está en el ciclo de llamadas, debajo del nombre aparece el tag azul **Llamadas**, al lado del tag que ya tenía.
+- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead. Si el ciclo está encendido, esa tarjeta también deja marcar buzón o número errado, y no se cierra sola al colgar.
+- Mientras el teléfono timbra, el comercial oye los pitos. Si la red manda el timbre real, se oye ese; si no, suena el tono de la oficina. El audio no espera a que contesten o entre el buzón.
 - En Chrome de computador, si se cambia a otra pestaña, esa tarjeta puede quedar encima en una ventanita. En la oficina publicada (https) Chrome la abre sola; el botón de sacar ventana queda por si hace falta. En la oficina local por http hay que pulsar ese botón, porque Chrome no abre sola la ventanita fuera de https. Al volver a la pestaña de la oficina, la ventanita se cierra y la tarjeta vuelve abajo a la derecha.
 - Se puede indicar si ese lead se gestiona por Respond.io o por el WhatsApp personal del comercial.
 - Se puede activar los recordatorios automáticos desde la fila, cuando la etapa lo permite.
@@ -97,6 +99,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Cuando el lead ya tiene pitch agendado, aparece la fecha y el link de la reunión.
 - Se puede pedir un resumen del lead hecho con inteligencia artificial, y volverlo a generar cuando haya información nueva.
 - Al abrir la ficha, el lead queda marcado como revisado automáticamente.
+- En Historial, al lado de Fase de finalizado, está **Seguimiento telefónico**. Si el lead no tiene ciclo, esa pestaña queda apagada. Ahí se ve si sigue en seguimiento o por qué salió, y cada llamada del ciclo.
 
 ---
 
@@ -124,7 +127,35 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 
 ---
 
-## 8. Recordatorios automáticos (Emdi)
+## 8. Llamadas
+
+El ciclo nace apagado. Se enciende en la base, sin volver a publicar el portal:
+
+```sql
+update public.llamadas_config set activo = true where id = 1;
+```
+
+Mientras está apagado, la pestaña **Llamadas** avisa que el ciclo está apagado y las llamadas de Gestión siguen con la tarjeta de siempre.
+
+- Hay dos colas: **Usuarios nuevos** (los que llegaron hoy) y **Seguimiento regular** (los del ciclo de días anteriores). Al entrar a regulares, la tabla muestra por defecto los **Pendientes**: quien todavía falta llamar, incluido el segundo intento.
+- Cada contacto tiene hasta dos intentos seguidos si el primero no contesta. Si cualquiera de los dos contesta, el lead sale del ciclo.
+- El día se parte en tres jornadas: hasta las 11:30, de 11:30 a 4:30 pm y de 4:31 pm a 11:59 pm. Si se pasa la jornada, esa llamada se pierde.
+- En nuevos se llama desde la fila. En regulares se entra con **Iniciar modo llamada**, en el orden del sistema; la tabla de regulares no deja llamar por fuera de ese orden.
+- En la tabla de nuevos la última columna solo deja **Llamar**. **Ya intenté** queda en la tarjeta de la llamada, y solo si el lead es de nuevos de hoy.
+- Si la llamada no llega a contestada ni a buzón, el sistema deja solo un seguimiento LNC. En regulares, si los dos intentos seguidos son LNC, se actualiza el primero en vez de crear otro.
+- Si Telnyx marca buzón, la llamada queda en curso y el comercial pulsa **Buzón**. El modo se pausa y después se reanuda. **Contestó** se hace con **Ver lead**.
+- **Número errado** nunca lo pone el sistema solo: lo marca el comercial. El lead sale del ciclo y pasa a la fase de número errado.
+- El lead también sale si contestó, si escribió por WhatsApp estando en seguimiento, si cumplió el día 15 o si pasó a una fase de cierre.
+- Se llama de lunes a sábado. El domingo no hay llamadas: si un día del ciclo cae domingo, se corre al lunes, sin juntar las llamadas de dos días. Un festivo sí es día de llamada.
+- A las 00:01 de Colombia el motor arma el día: cierra lo que no se llamó ayer, avanza el ciclo y mete hasta el cupo (hoy 17) a seguimiento regular.
+- Solo quien puede ver todos los leads elige comercial en Llamadas. La tabla se actualiza sola cuando alguien sale de la cola.
+- En la tarjeta, si una fila de botones queda con uno solo, ese botón ocupa todo el ancho.
+
+Las reglas del ciclo (ventanas, cadencia, cupo, días de llamada, fases de cierre) viven en tablas de configuración, no en el código.
+
+---
+
+## 9. Recordatorios automáticos (Emdi)
 
 - El sistema puede seguir contactando al lead solo, sin que el comercial escriba, cuando el lead está en etapas de maduración (perfilamiento, gestionando, pendiente de agenda).
 - Se puede activar esa secuencia desde la tabla o desde la ficha.
@@ -137,7 +168,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 
 ---
 
-## 9. Pitch: agenda y resultados
+## 10. Pitch: agenda y resultados
 
 - Se puede registrar el resultado del pitch: si asistió o no, y en qué terminó (matrícula, no matrícula, pago pendiente, posible matrícula, reprobado, interés futuro).
 - Se puede registrar una reprogramación con su motivo.
@@ -152,7 +183,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 
 ---
 
-## 10. Presentación personalizada
+## 11. Presentación personalizada
 
 Detalle técnico en [presentacion-personalizada.md](./presentacion-personalizada.md).
 
@@ -173,7 +204,7 @@ Detalle técnico en [presentacion-personalizada.md](./presentacion-personalizada
 
 ---
 
-## 11. Lo que recibe el lead
+## 12. Lo que recibe el lead
 
 - Se puede copiar un link para enviarle al lead una propuesta comercial en página web, con su nombre, sus planes y las observaciones del asesor.
 - La propuesta cambia de formato sola según lo que se haya elegido: una versión para pago de contado y otra para las demás opciones de financiación.
@@ -183,7 +214,7 @@ Detalle técnico en [presentacion-personalizada.md](./presentacion-personalizada
 
 ---
 
-## 12. Notificaciones
+## 13. Notificaciones
 
 - Se puede ver un contador de novedades en la campana del encabezado, con sonido cuando llega algo nuevo.
 - Se puede recibir aviso cuando se asigna un lead nuevo o cuando le reasignan uno.
@@ -195,7 +226,7 @@ Detalle técnico en [presentacion-personalizada.md](./presentacion-personalizada
 
 ---
 
-## 13. Métricas
+## 14. Métricas
 
 **Pitch**
 
@@ -226,7 +257,7 @@ Detalle técnico en [presentacion-personalizada.md](./presentacion-personalizada
 
 ---
 
-## 14. Informes mensuales
+## 15. Informes mensuales
 
 Solo supervisores. Arranca en el mes en curso, ya marcado. Los filtros son independientes de Gestión, pero el mes, el periodo y el día usan la misma lógica: el mes toma el rango comercial configurado en Gestión (`config_meses`), no el mes calendario. Si octubre está parametrizado del 29 de septiembre al 2 de noviembre, Informe cuenta exactamente esas fechas y lo dice debajo del título, por ejemplo «Octubre 2026 cuenta 29 sep 2026 – 2 nov 2026». Se pueden marcar varios meses o varias semanas (martes a lunes) y se confirman con **Consultar**. El día puede ser uno solo o un rango de dos clics. Un hueco sin marcar no entra. También se puede filtrar por país (varios), por comercial, por ocupación, por tags (los mismos de Gestión), por fuente (de dónde llegó el lead: el mismo de Gestión y del gráfico de procedencia), por género, por rango de edad y por si la fecha es de creación o de actualización. Todos se concatenan: el lead entra si cumple todos los que estén marcados, y las listas se recortan con lo ya elegido. Si el campo viene vacío aparece como Sin ocupación, Sin tag, Sin fuente, Sin género o Sin dato. Los números de 2024 y 2025 están fijos y no se recortan con esos filtros.
 
@@ -254,7 +285,7 @@ Si se baja por el Informe y el header tapa los filtros, esos mismos filtros se m
 
 ---
 
-## 15. Contacto
+## 16. Contacto
 
 Tab después de Informe. Lo ven comercial y supervisor (como Métricas); el setter no. Si `puede_ver_todos` es true, hay selector de comercial; si es false, solo se ve lo propio. El comercial del filtro es **quién contactó**, no el dueño del lead.
 
@@ -272,20 +303,20 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 
 ---
 
-## 16. Quién ve qué
+## 17. Quién ve qué
 
-- En el celular, la fila de pestañas del tablero (Gestión, Mis Pitch y las que le toquen al rol) se desliza de lado. Las que no caben se alcanzan deslizando esa fila, y el resto de la página no se ensancha. En el computador se ven todas juntas.
+- En el celular, la fila de pestañas del tablero (Gestión, Llamadas, Mis Pitch y las que le toquen al rol) se desliza de lado. Las que no caben se alcanzan deslizando esa fila, y el resto de la página no se ensancha. En el computador se ven todas juntas.
 - En el celular, los filtros de debajo de esas pestañas también quedan en una sola línea que se desliza, para que la tabla siga teniendo sitio. Al bajar por la página, esos filtros se suben al encabezado. En el computador se acomodan en sus filas.
 
 | Rol | Alcance |
 |-----|---------|
 | Comercial | Solo sus leads. Sus propias métricas de conversión y su propia contactación. |
-| Setter | Solo las etapas que le corresponden. En la agenda de pitch, los que él mismo agendó. Sin métricas, informes ni Contacto. |
+| Setter | Solo las etapas que le corresponden. En la agenda de pitch, los que él mismo agendó. Sin métricas, informes, Contacto ni Llamadas. |
 | Supervisor | Todos los leads, filtro por comercial, asignaciones del equipo, informes mensuales y Contacto del equipo (quién contactó). Puede definir las fechas de inicio y fin de un mes comercial. |
 
 ---
 
-## 17. Con qué se conecta
+## 18. Con qué se conecta
 
 | Herramienta | Para qué |
 |-------------|----------|
@@ -294,7 +325,7 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 | Respond.io | Conversaciones de WhatsApp, crear contactos, dejar registrados los seguimientos. |
 | WhatsApp | Ventana de 24 horas, recordatorios automáticos y de pitch. |
 | n8n | Orquesta todo lo que sale del portal hacia afuera (mensajes, cambios de etapa, resúmenes, token de llamada). |
-| Telnyx | Llamadas de voz desde la tabla y desde la ficha. |
+| Telnyx | Llamadas de voz desde la tabla, la ficha y el ciclo de Llamadas. |
 | Agenda del comercial | Link de booking para que el lead agende, y link de la reunión. |
 | Link de pago | Se envía desde la presentación, con el plan elegido. |
 | Contrato | Se envía desde la presentación. |
@@ -302,15 +333,15 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 
 ---
 
-## 18. Dos cosas que conviene saber desde el principio
+## 19. Dos cosas que conviene saber desde el principio
 
-**Casi toda la configuración vive en la base, no en el código.** Formularios, etapas, tags, tipos de notificación y catálogo de planes salen de tablas de configuración. Por eso una funcionalidad puede "no aparecer" o "no hacer nada" en un ambiente solo porque falta una fila, sin que haya ningún error en el código.
+**Casi toda la configuración vive en la base, no en el código.** Formularios, etapas, tags, tipos de notificación, catálogo de planes y el ciclo de llamadas salen de tablas de configuración. Por eso una funcionalidad puede "no aparecer" o "no hacer nada" en un ambiente solo porque falta una fila, sin que haya ningún error en el código.
 
 **El portal casi no manda mensajes por sí mismo.** Avisos al lead, cambios de etapa y recordatorios pasan por automatizaciones externas. Si algo no llegó, el problema puede estar del otro lado y no en la app.
 
 ---
 
-## 19. CMS del blog público
+## 20. CMS del blog público
 
 - Se entra desde el inicio, con la tarjeta **CMS Blog página WEB MD**.
 - Se puede crear un artículo en borrador y publicarlo cuando esté listo.
@@ -323,7 +354,7 @@ Hay un filtro más, **Todos / Nuevos / En gestión**, al lado de Todos los días
 
 ---
 
-## 20. Lo que no existe hoy
+## 21. Lo que no existe hoy
 
 - Exportar leads, métricas o informes a Excel, CSV o PDF.
 - Chat de WhatsApp dentro del portal (por fuera se abre Respond.io, o WhatsApp: la app en el celular y WhatsApp Web en el computador).

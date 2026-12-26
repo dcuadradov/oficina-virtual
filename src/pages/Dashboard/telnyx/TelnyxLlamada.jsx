@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { TelnyxRTC } from '@telnyx/webrtc';
 import { formatPhone } from '../copyContacts';
 import { pedirTokenTelnyx } from './pedirToken';
-import { formatearDuracion, llamadaEnCurso } from './estadoLlamada';
+import { estadoUiDesdeTelnyx, formatearDuracion, llamadaEnCurso, llamadaVisible } from './estadoLlamada';
 import {
   abrirVentanaPip,
   cerrarVentanaPip,
@@ -55,7 +55,15 @@ export function TelnyxLlamadaProvider({ children }) {
   const abrirLeadRef = useRef(null);
   const leadCardIdRef = useRef('');
   const pipRaizRef = useRef(null);
+  const retenerRef = useRef(false);
+  const colgoAppRef = useRef(false);
+  const llegoActiveRef = useRef(false);
+  const cierreRef = useRef(null);
+  const onCierreRef = useRef(null);
+  const cerradoManualRef = useRef(false);
   const [status, setStatus] = useState('idle');
+  const [ultimoCierre, setUltimoCierre] = useState(null);
+  const [retenerAlColgar, setRetenerAlColgarState] = useState(false);
   const [muted, setMuted] = useState(false);
   const [leadNombre, setLeadNombre] = useState('');
   const [leadTelefono, setLeadTelefono] = useState('');
@@ -66,16 +74,19 @@ export function TelnyxLlamadaProvider({ children }) {
   const [pipRaiz, setPipRaiz] = useState(null);
 
   const enCurso = llamadaEnCurso(status);
+  const visible = llamadaVisible(status);
   const mutedRef = useRef(muted);
   const enCursoRef = useRef(enCurso);
+  const visibleRef = useRef(visible);
   const leadNombreRef = useRef(leadNombre);
 
   useEffect(() => {
     mutedRef.current = muted;
     enCursoRef.current = enCurso;
+    visibleRef.current = visible;
     leadNombreRef.current = leadNombre;
     leadCardIdRef.current = leadCardId;
-  }, [muted, enCurso, leadNombre, leadCardId]);
+  }, [muted, enCurso, visible, leadNombre, leadCardId]);
 
   useEffect(() => {
     if (!enCurso || !startedAt) return undefined;
@@ -90,42 +101,82 @@ export function TelnyxLlamadaProvider({ children }) {
   }, []);
 
   const limpiarLlamada = useCallback(() => {
+    cerradoManualRef.current = true;
     callRef.current = null;
     ocupadoRef.current = false;
+    colgoAppRef.current = false;
+    llegoActiveRef.current = false;
+    cierreRef.current = null;
     setMuted(false);
     setStartedAt(null);
+    setUltimoCierre(null);
     setStatus('idle');
     cerrarPip();
     limpiarMediaSesionLlamada();
   }, [cerrarPip]);
 
+  const marcarTerminada = useCallback((call) => {
+    if (cerradoManualRef.current) return;
+    const cierre = {
+      cause: call?.cause || cierreRef.current?.cause || '',
+      causeCode: call?.causeCode ?? cierreRef.current?.causeCode ?? null,
+      sipCode: call?.sipCode || cierreRef.current?.sipCode || '',
+      sipReason: call?.sipReason || cierreRef.current?.sipReason || '',
+      llegoActive: llegoActiveRef.current,
+      colgoApp: colgoAppRef.current,
+    };
+    cierreRef.current = cierre;
+    setUltimoCierre(cierre);
+    callRef.current = null;
+    ocupadoRef.current = false;
+    setMuted(false);
+    limpiarMediaSesionLlamada();
+    if (retenerRef.current) {
+      setStatus('terminada');
+      onCierreRef.current?.(cierre);
+      return;
+    }
+    limpiarLlamada();
+  }, [limpiarLlamada]);
+
   const colgar = useCallback(() => {
     const call = callRef.current;
+    colgoAppRef.current = true;
     try {
       call?.hangup?.();
     } catch {
       // Telnyx a veces ya cerró la pierna.
     }
+    if (retenerRef.current) {
+      marcarTerminada(call);
+      return;
+    }
     limpiarLlamada();
-  }, [limpiarLlamada]);
+  }, [limpiarLlamada, marcarTerminada]);
 
-  const aplicarEstado = useCallback((state) => {
-    if (state === 'requesting' || state === 'trying' || state === 'early') {
-      setStatus('marcando');
+  const aplicarEstado = useCallback((state, call) => {
+    const ui = estadoUiDesdeTelnyx(state);
+    if (ui === 'marcando' || ui === 'sonando') {
+      setStatus(ui);
       return;
     }
-    if (state === 'ringing') {
-      setStatus('sonando');
-      return;
-    }
-    if (state === 'active') {
+    if (ui === 'activa') {
+      llegoActiveRef.current = true;
       setStatus('activa');
       return;
     }
     if (state === 'hangup' || state === 'destroy' || state === 'purge') {
-      limpiarLlamada();
+      if (call) {
+        cierreRef.current = {
+          cause: call.cause || '',
+          causeCode: call.causeCode ?? null,
+          sipCode: call.sipCode || '',
+          sipReason: call.sipReason || '',
+        };
+      }
+      marcarTerminada(call);
     }
-  }, [limpiarLlamada]);
+  }, [marcarTerminada]);
 
   const llamar = useCallback(async ({ telefono, nombre, cardId } = {}) => {
     const destino = formatPhone(telefono);
@@ -139,6 +190,11 @@ export function TelnyxLlamadaProvider({ children }) {
       return;
     }
     ocupadoRef.current = true;
+    cerradoManualRef.current = false;
+    colgoAppRef.current = false;
+    llegoActiveRef.current = false;
+    cierreRef.current = null;
+    setUltimoCierre(null);
 
     setErrorMensaje('');
     setLeadNombre(nombre || destino);
@@ -152,12 +208,16 @@ export function TelnyxLlamadaProvider({ children }) {
       const { token, callerNumber } = await pedirTokenTelnyx();
       let client = clientRef.current;
       if (!client) {
-        client = new TelnyxRTC({ login_token: token });
+        client = new TelnyxRTC({
+          login_token: token,
+          earlySdpAnswer: true,
+          ringbackFile: '/ringback.wav',
+        });
         if (audioRef.current) client.remoteElement = audioRef.current;
         client.enableMicrophone();
         client.on('telnyx.notification', (notification) => {
           const state = notification?.call?.state;
-          if (notification?.type === 'callUpdate' && state) aplicarEstado(state);
+          if (notification?.type === 'callUpdate' && state) aplicarEstado(state, notification.call);
         });
         const ready = esperarReady(client);
         client.connect();
@@ -197,25 +257,31 @@ export function TelnyxLlamadaProvider({ children }) {
     abrirLeadRef.current = typeof fn === 'function' ? fn : null;
   }, []);
 
-  const volverAlLead = useCallback(async () => {
+  const traerAlFrente = useCallback(() => {
     try {
       window.focus();
     } catch {
       // el navegador puede negar el foco
     }
     cerrarPip();
+  }, [cerrarPip]);
+
+  const volverAlLead = useCallback(async () => {
+    traerAlFrente();
     const cardId = leadCardIdRef.current;
     if (cardId && abrirLeadRef.current) {
       await abrirLeadRef.current(cardId);
     }
-  }, [cerrarPip]);
+  }, [traerAlFrente]);
 
   const sacarVentana = useCallback(async () => {
-    if (!enCursoRef.current || !soportaPipDocumento()) return;
+    if (!visibleRef.current || !soportaPipDocumento()) return;
     if (ventanaPipAbierta() && pipRaizRef.current) return;
 
     try {
-      const { pipWindow, raiz } = await abrirVentanaPip();
+      const { pipWindow, raiz } = await abrirVentanaPip(
+        retenerRef.current ? { width: 360, height: 420 } : undefined,
+      );
       pipRaizRef.current = raiz;
       setPipRaiz(raiz);
       pipWindow.addEventListener('pagehide', () => {
@@ -228,7 +294,7 @@ export function TelnyxLlamadaProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!enCurso) {
+    if (!visible) {
       limpiarMediaSesionLlamada();
       return undefined;
     }
@@ -237,17 +303,19 @@ export function TelnyxLlamadaProvider({ children }) {
       nombre: leadNombreRef.current,
       muted: mutedRef.current,
       onPip: sacarVentana,
-      onColgar: colgar,
+      onColgar: () => {
+        if (enCursoRef.current) colgar();
+      },
       onMute: toggleMute,
     });
 
     return () => limpiarMediaSesionLlamada();
-  }, [enCurso, sacarVentana, colgar, toggleMute]);
+  }, [visible, sacarVentana, colgar, toggleMute]);
 
   useEffect(() => {
-    if (!enCurso) return;
+    if (!visible) return;
     actualizarMediaSesionLlamada({ nombre: leadNombre, muted });
-  }, [enCurso, muted, leadNombre]);
+  }, [visible, muted, leadNombre]);
 
   useEffect(() => () => {
     try {
@@ -260,15 +328,68 @@ export function TelnyxLlamadaProvider({ children }) {
     limpiarMediaSesionLlamada();
   }, []);
 
+  const setRetenerAlColgar = useCallback((valor) => {
+    retenerRef.current = Boolean(valor);
+    setRetenerAlColgarState(Boolean(valor));
+  }, []);
+
+  const registrarCierre = useCallback((fn) => {
+    onCierreRef.current = typeof fn === 'function' ? fn : null;
+  }, []);
+
   const value = useMemo(() => ({
     enCurso,
+    visible,
+    status,
+    muted,
+    leadNombre,
+    leadTelefono,
+    leadCardId,
+    ultimoCierre,
+    retenerAlColgar,
+    errorMensaje,
+    startedAt,
+    ahora,
+    pipRaiz,
     llamar,
+    colgar,
+    toggleMute,
+    volverAlLead,
+    traerAlFrente,
+    sacarVentana,
+    limpiarLlamada,
+    setRetenerAlColgar,
+    registrarCierre,
     registrarAbrirLead,
-  }), [enCurso, llamar, registrarAbrirLead]);
+  }), [
+    enCurso,
+    visible,
+    status,
+    muted,
+    leadNombre,
+    leadTelefono,
+    leadCardId,
+    ultimoCierre,
+    retenerAlColgar,
+    errorMensaje,
+    startedAt,
+    ahora,
+    pipRaiz,
+    llamar,
+    colgar,
+    toggleMute,
+    volverAlLead,
+    traerAlFrente,
+    sacarVentana,
+    limpiarLlamada,
+    setRetenerAlColgar,
+    registrarCierre,
+    registrarAbrirLead,
+  ]);
 
   const widgetProps = {
     status,
-    enCurso,
+    enCurso: visible,
     errorMensaje,
     leadNombre,
     leadTelefono,
@@ -288,11 +409,11 @@ export function TelnyxLlamadaProvider({ children }) {
 
   return (
     <TelnyxLlamadaContext.Provider value={value}>
-      <audio ref={audioRef} autoPlay className="hidden" />
+      <audio ref={audioRef} autoPlay playsInline className="hidden" />
       {children}
-      {pipRaiz
+      {!retenerAlColgar && (pipRaiz
         ? createPortal(<WidgetLlamada {...widgetProps} enVentana />, pipRaiz)
-        : <WidgetLlamada {...widgetProps} />}
+        : <WidgetLlamada {...widgetProps} />)}
     </TelnyxLlamadaContext.Provider>
   );
 }
