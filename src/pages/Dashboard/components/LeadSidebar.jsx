@@ -50,8 +50,11 @@ import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
 import LlamarButton from '../telnyx/LlamarButton';
 import SeguimientoTelefonico from './Llamadas/SeguimientoTelefonico';
+import SeguirEnCicloLlamadas from './Llamadas/SeguirEnCicloLlamadas';
 import { historialDesdeContactos } from './Llamadas/colasLlamadas';
 import { cargarConfigLlamadas } from './Llamadas/llamadasConfig';
+import { cicloLlamadasAbierto } from './Llamadas/cicloAbierto';
+import { sacarDelCicloLlamadas } from './Llamadas/sacarDelCicloLlamadas';
 import { OPCIONES_LLAMADA, OPCIONES_MENSAJE, SIGLA_LLAMADA_DEFAULT, SIGLA_MENSAJE_DEFAULT, camposCanal, enriquecerComentarioConCanal, tieneSiglaCanal as haySiglaCanal, textoDetalleConCanal } from '../canalSiglas';
 import { SIGLA_CORREO, asuntoCorreoParaGuardar, textoCorreoEnviado } from '../correoSeguimiento';
 import { listPresentationRuns } from '../../../lib/presentation/runs';
@@ -769,6 +772,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   const [historialFasesTab, setHistorialFasesTab] = useState('Gestión'); // 'Gestión' | 'Finalizado' | 'Telefonico'
   const [cicloTelefonico, setCicloTelefonico] = useState(null);
   const [cicloTelefonicoCargado, setCicloTelefonicoCargado] = useState(false);
+  const [seguirEnCiclo, setSeguirEnCiclo] = useState(true);
   const [contactosTelefonicos, setContactosTelefonicos] = useState([]);
   const [causasLlamada, setCausasLlamada] = useState({});
   const [historialFasesExpanded, setHistorialFasesExpanded] = useState({}); // {nombreFase: boolean}
@@ -2026,6 +2030,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         setCicloTelefonicoCargado(true);
         return;
       }
+      setCicloTelefonico(null);
+      setContactosTelefonicos([]);
       setCicloTelefonicoCargado(false);
       const [{ data: ciclo }, { data: contactos }, config] = await Promise.all([
         supabase.from('llamadas_ciclo').select('*').eq('lead_id', lead.card_id).maybeSingle(),
@@ -2039,6 +2045,29 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
     };
     cargarSeguimientoTelefonico();
   }, [lead?.card_id, isOpen]);
+
+  useEffect(() => {
+    setSeguirEnCiclo(true);
+  }, [lead?.card_id, cicloTelefonico?.id, cicloTelefonico?.estado]);
+
+  const enCicloLlamadas = cicloTelefonicoCargado
+    && cicloLlamadasAbierto(cicloTelefonico, lead?.card_id);
+
+  const recargarSeguimientoTelefonico = async () => {
+    if (!lead?.card_id) return;
+    const [{ data: ciclo }, { data: contactos }] = await Promise.all([
+      supabase.from('llamadas_ciclo').select('*').eq('lead_id', lead.card_id).maybeSingle(),
+      supabase.from('llamadas_contacto').select('*').eq('lead_id', lead.card_id).order('fecha').order('orden'),
+    ]);
+    setCicloTelefonico(ciclo || null);
+    setContactosTelefonicos(contactos || []);
+  };
+
+  const sacarSiDesmarcoCiclo = async () => {
+    if (!enCicloLlamadas || seguirEnCiclo || !lead?.card_id) return;
+    await sacarDelCicloLlamadas(lead.card_id);
+    setCicloTelefonico((prev) => (prev ? { ...prev, estado: 'terminado', causa: 'manual' } : prev));
+  };
 
   useEffect(() => {
     if (cicloTelefonicoCargado && !cicloTelefonico && historialFasesTab === 'Telefonico') {
@@ -2644,6 +2673,19 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         .single();
       
       if (error) throw error;
+
+      const estabaEnCiclo = enCicloLlamadas;
+      let salioDelCiclo = true;
+      try {
+        await sacarSiDesmarcoCiclo();
+      } catch (cicloError) {
+        salioDelCiclo = false;
+        console.error('El seguimiento quedó guardado, pero el lead no salió del ciclo:', cicloError);
+      }
+      if (estabaEnCiclo) {
+        await recargarSeguimientoTelefonico();
+        onRefreshData?.();
+      }
       
       // Enviar al webhook de Respond
       let respondOk = false;
@@ -2692,12 +2734,16 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       
-      // Toast de éxito (unificado si Respond respondió ok)
-      const mensajeToast = respondOk 
-        ? '¡Listo! El seguimiento ya está registrado en OV y Respond.'
-        : 'Se creó tu seguimiento exitosamente';
-      setToastMessage(mensajeToast);
-      setTimeout(() => setToastMessage(null), 3000);
+      if (!salioDelCiclo) {
+        setToastMessage('El seguimiento se guardó, pero el lead no salió del ciclo de llamadas');
+        setTimeout(() => setToastMessage(null), 4000);
+      } else {
+        const mensajeToast = respondOk 
+          ? '¡Listo! El seguimiento ya está registrado en OV y Respond.'
+          : 'Se creó tu seguimiento exitosamente';
+        setToastMessage(mensajeToast);
+        setTimeout(() => setToastMessage(null), 3000);
+      }
       
     } catch (error) {
       console.error('Error enviando comentario:', error);
@@ -3135,6 +3181,19 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       
       if (errorRecordatorioInsert) throw errorRecordatorioInsert;
 
+      const estabaEnCiclo = enCicloLlamadas;
+      let salioDelCiclo = true;
+      try {
+        await sacarSiDesmarcoCiclo();
+      } catch (cicloError) {
+        salioDelCiclo = false;
+        console.error('El recordatorio quedó guardado, pero el lead no salió del ciclo:', cicloError);
+        setErrorRecordatorio('El recordatorio se guardó, pero el lead no salió del ciclo de llamadas');
+      }
+      if (estabaEnCiclo) {
+        await recargarSeguimientoTelefonico();
+      }
+
       // El trigger crea el comentario con la observación, pero no copia
       // llamada/mensaje. Se escriben en el comentario recién creado.
       try {
@@ -3217,12 +3276,13 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         console.error('Error enviando webhook recordatorio:', webhookError);
       }
       
-      // Toast de éxito (unificado si Respond respondió ok)
-      const mensajeToast = respondOk 
-        ? '¡Listo! El recordatorio ya está registrado en OV y Respond.'
-        : 'Se creó tu recordatorio exitosamente';
-      setToastMessage(mensajeToast);
-      setTimeout(() => setToastMessage(null), 3000);
+      if (salioDelCiclo) {
+        const mensajeToast = respondOk 
+          ? '¡Listo! El recordatorio ya está registrado en OV y Respond.'
+          : 'Se creó tu recordatorio exitosamente';
+        setToastMessage(mensajeToast);
+        setTimeout(() => setToastMessage(null), 3000);
+      }
       
       // Éxito - limpiar formulario
       setFechaRecordatorioCreado(fechaCompleta);
@@ -5490,6 +5550,15 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                   
                   {renderCanalSiglas()}
 
+                  {enCicloLlamadas ? (
+                    <SeguirEnCicloLlamadas
+                      id="seguir-en-ciclo-seguimiento"
+                      checked={seguirEnCiclo}
+                      onChange={setSeguirEnCiclo}
+                      disabled={enviandoMensaje}
+                    />
+                  ) : null}
+
                   {/* Input de mensaje */}
                   <div className="flex items-end gap-2">
                     <div className="flex-1 relative">
@@ -6021,6 +6090,15 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     </div>
                     
                     {renderCanalSiglas()}
+
+                    {enCicloLlamadas ? (
+                      <SeguirEnCicloLlamadas
+                        id="seguir-en-ciclo-recordatorio"
+                        checked={seguirEnCiclo}
+                        onChange={setSeguirEnCiclo}
+                        disabled={programandoRecordatorio}
+                      />
+                    ) : null}
 
                     {/* Textarea */}
                     <div className="mb-3">

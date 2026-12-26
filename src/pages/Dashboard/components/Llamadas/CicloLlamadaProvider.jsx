@@ -10,7 +10,6 @@ import { supabase } from '../../../../supabaseClient';
 import { actualizarFaseDesdePortal } from '../../../../utils/actualizarFaseLead';
 import { useTelnyxLlamada } from '../../telnyx/telnyxLlamadaContext';
 import WidgetLlamadaClasificado from '../../telnyx/WidgetLlamadaClasificado';
-import { soportaPipDocumento } from '../../telnyx/pipLlamada';
 import { formatearDuracion, mostrarBotonBuzon } from '../../telnyx/estadoLlamada';
 import { clasificarResultado, resultadoCreaLnc } from '../../telnyx/resultadoLlamada';
 import { crearSeguimientoLlamada } from './crearSeguimientoLlamada';
@@ -236,6 +235,10 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
     }
   }, []);
 
+  const sacarVentanaDesdeGesto = useCallback(() => {
+    telnyx?.sacarVentana?.({ desdeGesto: true });
+  }, [telnyx]);
+
   const llamarLead = useCallback(async ({ telefono, nombre, cardId }) => {
     await iniciarSesion(cardId);
     await telnyx.llamar({ telefono, nombre, cardId });
@@ -243,6 +246,7 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
 
   const iniciarModo = useCallback(async (cola) => {
     if (!cicloUsuario || !cola?.length) return;
+    sacarVentanaDesdeGesto();
     const lead = cola[0];
     setModo({
       activo: true,
@@ -258,7 +262,7 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
       nombre: lead.nombre,
       cardId: lead.card_id,
     });
-  }, [cicloUsuario, llamarLead]);
+  }, [cicloUsuario, llamarLead, sacarVentanaDesdeGesto]);
 
   const cancelarModo = useCallback(() => {
     if (telnyx?.enCurso) telnyx.colgar();
@@ -269,8 +273,9 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
   const reanudarModo = useCallback(async () => {
     const actual = modoRef.current;
     if (!actual) return;
+    sacarVentanaDesdeGesto();
     await avanzarModo({ ...actual, ultimoFueLnc: actual.ultimoFueLnc || sesionRef.current?.resultado === 'lnc' });
-  }, [avanzarModo]);
+  }, [avanzarModo, sacarVentanaDesdeGesto]);
 
   const marcarBuzon = useCallback(async () => {
     const actual = sesionRef.current;
@@ -340,12 +345,13 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
   const intentarOtraVez = useCallback(async () => {
     const lead = sesionRef.current?.lead;
     if (!lead) return;
+    sacarVentanaDesdeGesto();
     await llamarLead({
       telefono: lead.telefono,
       nombre: lead.nombre,
       cardId: lead.card_id,
     });
-  }, [llamarLead]);
+  }, [llamarLead, sacarVentanaDesdeGesto]);
 
   const verLead = useCallback(async () => {
     telnyx?.traerAlFrente?.();
@@ -398,7 +404,6 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
       leadTelefono={telnyx?.leadTelefono}
       muted={telnyx?.muted}
       duracion={telnyx?.startedAt ? formatearDuracion(Math.max(0, (telnyx.ahora || Date.now()) - telnyx.startedAt)) : '00:00'}
-      puedeSacarVentana={soportaPipDocumento()}
       alertaInexistente={Boolean(sesion?.alertaInexistente)}
       mostrarBuzon={mostrarBotonBuzon(telnyx?.status, sesion?.resultado)}
       mostrarYaIntente={Boolean(sesion?.enNuevos)}
@@ -411,7 +416,6 @@ export default function CicloLlamadaProvider({ children, onVerLead, userEmail, p
       onMute={telnyx?.toggleMute}
       onColgar={telnyx?.colgar}
       onVerLead={verLead}
-      onSacarVentana={telnyx?.sacarVentana}
       onCerrar={() => {
         if (modo?.activo) cancelarModo();
         else cerrarWidget();

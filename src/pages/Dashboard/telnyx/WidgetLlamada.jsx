@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mic, MicOff, Phone, PhoneOff, PictureInPicture2, SquareArrowOutUpRight } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, SquareArrowOutUpRight } from 'lucide-react';
 import { etiquetaEstado } from './estadoLlamada';
 
 export default function WidgetLlamada({
@@ -11,17 +11,15 @@ export default function WidgetLlamada({
   muted,
   duracion,
   puedeVolver,
-  puedeSacarVentana,
   enVentana = false,
   onMute,
   onColgar,
   onVolver,
-  onSacarVentana,
   onCerrarError,
 }) {
   if (status === 'error' && errorMensaje) {
     return (
-      <div className={`${enVentana ? '' : 'fixed bottom-5 right-5 z-[90]'} w-[min(92vw,18.5rem)] rounded-2xl border border-rose-200 bg-white px-4 py-3 shadow-xl`}>
+      <div className={`${enVentana ? 'w-full' : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,18.5rem)] shadow-xl'} rounded-2xl border border-rose-200 bg-white px-4 py-3`}>
         <p className="text-sm text-rose-700">{errorMensaje}</p>
         <button
           type="button"
@@ -40,9 +38,9 @@ export default function WidgetLlamada({
     <div
       className={`${
         enVentana
-          ? 'h-full w-full'
-          : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,18.5rem)] shadow-xl'
-      } rounded-2xl border border-[#1717AF]/20 bg-white p-3`}
+          ? 'w-full rounded-2xl border border-[#1717AF]/20'
+          : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,18.5rem)] rounded-2xl border border-[#1717AF]/20 shadow-xl'
+      } bg-white p-3`}
     >
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#1717AF] text-white">
@@ -79,16 +77,6 @@ export default function WidgetLlamada({
           <SquareArrowOutUpRight size={14} />
           Volver
         </button>
-        {!enVentana && puedeSacarVentana ? (
-          <button
-            type="button"
-            onClick={onSacarVentana}
-            className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
-            title="Sacar ventana"
-          >
-            <PictureInPicture2 size={18} />
-          </button>
-        ) : null}
         <button
           type="button"
           onClick={onColgar}

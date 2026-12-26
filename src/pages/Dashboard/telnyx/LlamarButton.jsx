@@ -2,6 +2,7 @@ import React from 'react';
 import { Phone } from 'lucide-react';
 import { formatPhone } from '../copyContacts';
 import { useTelnyxLlamada } from './telnyxLlamadaContext';
+import { comenzarLlamadaDesdeGesto } from './comenzarLlamadaDesdeGesto';
 
 export default function LlamarButton({
   telefono,
@@ -42,7 +43,7 @@ export default function LlamarButton({
       onClick={(e) => {
         e.stopPropagation();
         if (disabled) return;
-        ctx.llamar({ telefono: destino, nombre, cardId });
+        comenzarLlamadaDesdeGesto(ctx, { telefono: destino, nombre, cardId });
       }}
       disabled={bloqueado}
       className={`${className} ${

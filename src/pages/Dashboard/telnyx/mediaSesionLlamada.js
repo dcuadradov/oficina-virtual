@@ -38,9 +38,7 @@ export function activarMediaSesionLlamada({
   onMute,
 }) {
   actualizarMediaSesionLlamada({ nombre, muted });
-  setHandler('enterpictureinpicture', () => {
-    onPip?.();
-  });
+  setHandler('enterpictureinpicture', () => Promise.resolve(onPip?.()));
   setHandler('hangup', () => onColgar?.());
   setHandler('togglemicrophone', () => onMute?.());
 }
