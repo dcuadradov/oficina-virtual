@@ -1004,7 +1004,7 @@ const LeadsTable = ({
               {mostrarColumnaAcciones ? (
               <th className="text-right py-4 px-6 font-medium text-slate-400 text-xs uppercase tracking-wider">
                 {tablaLlamadas ? (
-                  <span>Llamar</span>
+                  <span>Contacto</span>
                 ) : (
                 <div className="flex items-center justify-end gap-2">
                   {/* Filtros: WhatsApp abierta, WhatsApp cerrada, HOT, Emdi */}
@@ -1302,15 +1302,22 @@ const LeadsTable = ({
                   <td className="py-4 px-6" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
                       {tablaLlamadas ? (
-                      <LlamarButton
-                        telefono={lead.telefono}
-                        nombre={lead.nombre}
-                        cardId={lead.card_id}
-                        size={18}
-                        className="p-2.5 rounded-xl transition-all duration-200"
-                        disabled={llamadaDeshabilitada}
-                        titleDisabled="Esta jornada no está abierta"
-                      />
+                      <>
+                        <LlamarButton
+                          telefono={lead.telefono}
+                          nombre={lead.nombre}
+                          cardId={lead.card_id}
+                          size={18}
+                          className="p-2.5 rounded-xl transition-all duration-200"
+                          disabled={llamadaDeshabilitada}
+                          titleDisabled="Esta jornada no está abierta"
+                        />
+                        <WhatsAppWebButton
+                          telefono={lead.telefono}
+                          size={18}
+                          className="p-2.5 rounded-xl transition-all duration-200"
+                        />
+                      </>
                       ) : (
                       <>
                       {/* WhatsApp con contador de ventana 24h */}
