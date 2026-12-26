@@ -71,6 +71,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Desde la fila se puede llamar al lead. Solo llama quien tiene la credencial de Telnyx en su usuario; si no hay teléfono, el botón no hace nada. Solo puede haber una llamada a la vez.
 - Si el lead está en el ciclo de llamadas, debajo del nombre aparece el tag azul **Llamadas**, al lado del tag que ya tenía.
 - Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead. Si el ciclo está encendido, esa tarjeta también deja marcar buzón o número errado, y no se cierra sola al colgar.
+- Mientras el teléfono timbra, el comercial oye los pitos. Si la red manda el timbre real, se oye ese; si no, suena el tono de la oficina. El audio no espera a que contesten o entre el buzón.
 - En Chrome de computador, si se cambia a otra pestaña, esa tarjeta puede quedar encima en una ventanita. En la oficina publicada (https) Chrome la abre sola; el botón de sacar ventana queda por si hace falta. En la oficina local por http hay que pulsar ese botón, porque Chrome no abre sola la ventanita fuera de https. Al volver a la pestaña de la oficina, la ventanita se cierra y la tarjeta vuelve abajo a la derecha.
 - Se puede indicar si ese lead se gestiona por Respond.io o por el WhatsApp personal del comercial.
 - Se puede activar los recordatorios automáticos desde la fila, cuando la etapa lo permite.
