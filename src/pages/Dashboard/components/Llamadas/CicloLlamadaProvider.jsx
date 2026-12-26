@@ -15,6 +15,7 @@ import { formatearDuracion, mostrarBotonBuzon } from '../../telnyx/estadoLlamada
 import { clasificarResultado, resultadoCreaLnc } from '../../telnyx/resultadoLlamada';
 import { crearSeguimientoLlamada } from './crearSeguimientoLlamada';
 import { cargarConfigLlamadas } from './llamadasConfig';
+import { cicloAplicaAUsuario } from './cicloComercial';
 import { CicloLlamadaContext } from './cicloLlamadaContext';
 import { cuentaJornada, partesBogota, ventanaPorMinutos } from './llamadasVentanas';
 
@@ -48,9 +49,10 @@ async function estaEnNuevos(cardId) {
   return Boolean(data && !data.ya_intentado);
 }
 
-export default function CicloLlamadaProvider({ children, onVerLead }) {
+export default function CicloLlamadaProvider({ children, onVerLead, userEmail, puedeVerTodos = false }) {
   const telnyx = useTelnyxLlamada();
   const [config, setConfig] = useState(null);
+  const cicloUsuario = cicloAplicaAUsuario(config, userEmail, puedeVerTodos);
   const [sesion, setSesion] = useState(null);
   const [modo, setModo] = useState(null);
   const [ahora, setAhora] = useState(() => new Date());
@@ -73,8 +75,8 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
   }, []);
 
   useEffect(() => {
-    telnyx?.setRetenerAlColgar?.(Boolean(config?.activo));
-  }, [config?.activo, telnyx]);
+    telnyx?.setRetenerAlColgar?.(Boolean(cicloUsuario));
+  }, [cicloUsuario, telnyx]);
 
   const avisarCambio = useCallback(() => {
     setRevision((valor) => valor + 1);
@@ -153,7 +155,7 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
   }, [config?.intentosPorContacto, telnyx]);
 
   const procesarCierre = useCallback(async (cierre) => {
-    if (!config?.activo || procesandoRef.current) return;
+    if (!cicloUsuario || procesandoRef.current) return;
     const actual = sesionRef.current;
     if (!actual?.lead) return;
     if (clasificacionManualRef.current) return;
@@ -207,7 +209,7 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
     } finally {
       procesandoRef.current = false;
     }
-  }, [avanzarModo, avisarCambio, config?.activo, guardarResultado]);
+  }, [avanzarModo, avisarCambio, cicloUsuario, guardarResultado]);
 
   useEffect(() => {
     telnyx?.registrarCierre?.(procesarCierre);
@@ -240,7 +242,7 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
   }, [iniciarSesion, telnyx]);
 
   const iniciarModo = useCallback(async (cola) => {
-    if (!config?.activo || !cola?.length) return;
+    if (!cicloUsuario || !cola?.length) return;
     const lead = cola[0];
     setModo({
       activo: true,
@@ -256,7 +258,7 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
       nombre: lead.nombre,
       cardId: lead.card_id,
     });
-  }, [config?.activo, llamarLead]);
+  }, [cicloUsuario, llamarLead]);
 
   const cancelarModo = useCallback(() => {
     if (telnyx?.enCurso) telnyx.colgar();
@@ -374,6 +376,7 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
 
   const value = useMemo(() => ({
     config,
+    cicloUsuario,
     modo,
     sesion,
     revision,
@@ -382,11 +385,11 @@ export default function CicloLlamadaProvider({ children, onVerLead }) {
     cancelarModo,
     reanudarModo,
     yaIntente,
-  }), [config, modo, sesion, revision, llamarLead, iniciarModo, cancelarModo, reanudarModo, yaIntente]);
+  }), [config, cicloUsuario, modo, sesion, revision, llamarLead, iniciarModo, cancelarModo, reanudarModo, yaIntente]);
 
   const ventana = ventanaPorMinutos(partesBogota(ahora).minutos);
   const cuentaModo = cuentaJornada(ventana.id, partesBogota(ahora).fecha, ahora);
-  const widget = config?.activo ? (
+  const widget = cicloUsuario ? (
     <WidgetLlamadaClasificado
       status={telnyx?.status}
       visible={Boolean(telnyx?.visible)}

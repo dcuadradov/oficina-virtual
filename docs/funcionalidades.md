@@ -137,6 +137,7 @@ update public.llamadas_config set activo = true where id = 1;
 
 Mientras está apagado, la pestaña **Llamadas** avisa que el ciclo está apagado y las llamadas de Gestión siguen con la tarjeta de siempre.
 
+- El ciclo se puede limitar a algunas comerciales. Si no hay lista, entra todo el equipo. Si hay lista, solo los leads de esas personas entran a **Usuarios nuevos** y a **Seguimiento regular**, y solo ellas ven las colas. Quien puede ver todos sigue pudiendo mirar esas colas. El resto llama desde Gestión con la tarjeta de siempre. Si un lead del ciclo se reasigna a alguien que no está en esa lista, sale del ciclo.
 - Hay dos colas: **Usuarios nuevos** (los que llegaron hoy) y **Seguimiento regular** (los del ciclo de días anteriores). Al entrar a regulares, la tabla muestra por defecto los **Pendientes**: quien todavía falta llamar, incluido el segundo intento.
 - Cada contacto tiene hasta dos intentos seguidos si el primero no contesta. Si cualquiera de los dos contesta, el lead sale del ciclo.
 - El día se parte en tres jornadas: hasta las 11:30, de 11:30 a 4:30 pm y de 4:31 pm a 11:59 pm. Si se pasa la jornada, esa llamada se pierde.
@@ -151,7 +152,7 @@ Mientras está apagado, la pestaña **Llamadas** avisa que el ciclo está apagad
 - Solo quien puede ver todos los leads elige comercial en Llamadas. La tabla se actualiza sola cuando alguien sale de la cola.
 - En la tarjeta, si una fila de botones queda con uno solo, ese botón ocupa todo el ancho.
 
-Las reglas del ciclo (ventanas, cadencia, cupo, días de llamada, fases de cierre) viven en tablas de configuración, no en el código.
+Las reglas del ciclo (ventanas, cadencia, cupo, días de llamada, fases de cierre y la lista de comerciales) viven en tablas de configuración, no en el código.
 
 ---
 

@@ -1584,7 +1584,7 @@ export default function Dashboard() {
 
   return (
     <TelnyxLlamadaProvider>
-      <CicloLlamadaProvider onVerLead={handleVerLeadLlamada}>
+      <CicloLlamadaProvider onVerLead={handleVerLeadLlamada} userEmail={userEmail} puedeVerTodos={puedeVerTodos}>
       <RegistroFichaLlamada onAbrirLead={handleOpenLeadFromNotification} />
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100">
       {/* Patrón de fondo decorativo */}

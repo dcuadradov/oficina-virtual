@@ -6,6 +6,7 @@ import FiltroDia from '../FiltroDia';
 import LeadsTable from '../LeadsTable';
 import { useCicloLlamada } from './cicloLlamadaContext';
 import { cargarConfigLlamadas } from './llamadasConfig';
+import { cicloAplicaAUsuario, comercialEnListaCiclo } from './cicloComercial';
 import {
   armarFilasCola,
   etiquetaEstadoFila,
@@ -205,6 +206,16 @@ export default function Llamadas({
       return;
     }
 
+    if (!cicloAplicaAUsuario(cfg, userEmail, puedeVerTodos)) {
+      setLeads([]);
+      setCiclos([]);
+      setContactos([]);
+      setNuevosDia([]);
+      setAviso('El ciclo de llamadas no está activo para tu usuario.');
+      setCargando(false);
+      return;
+    }
+
     setAviso('');
     if (asegurarNuevos) await supabase.rpc('fn_llamadas_asegurar_nuevos_hoy');
     if (cargaSeq.current !== seq) return;
@@ -298,7 +309,7 @@ export default function Llamadas({
     return () => clearInterval(id);
   }, [cargarColas]);
 
-  const modoHabilitado = Boolean(config?.activo) && puedeEntrarModo(ventanaId, fecha, ahora);
+  const modoHabilitado = cicloAplicaAUsuario(config, userEmail, puedeVerTodos) && puedeEntrarModo(ventanaId, fecha, ahora);
   const cuenta = cuentaJornada(ventanaId, fecha, ahora);
   const estadoFiltro = estadoVentanaVista !== 'abierta' && (estado === 'pendiente' || estado === 'segundo' || estado === 'pendientes')
     ? 'todos'
@@ -479,18 +490,20 @@ export default function Llamadas({
               >
                 Todos los comerciales
               </OpcionMenu>
-              {comerciales.map((item) => (
-                <OpcionMenu
-                  key={item.email}
-                  activa={comercial === item.email}
-                  onClick={() => {
-                    setComercial(item.email);
-                    setMenu(null);
-                  }}
-                >
-                  {item.nombre || item.email}
-                </OpcionMenu>
-              ))}
+              {comerciales
+                .filter((item) => comercialEnListaCiclo(config, item.email))
+                .map((item) => (
+                  <OpcionMenu
+                    key={item.email}
+                    activa={comercial === item.email}
+                    onClick={() => {
+                      setComercial(item.email);
+                      setMenu(null);
+                    }}
+                  >
+                    {item.nombre || item.email}
+                  </OpcionMenu>
+                ))}
             </FiltroMenu>
           ) : null}
 
