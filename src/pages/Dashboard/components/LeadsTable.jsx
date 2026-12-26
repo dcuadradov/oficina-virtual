@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle, MessageCirclePlus, ClipboardList, Clock, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpDown, RotateCcw, Flame, Plus, Tag, Sparkles, Loader2, X, MailOpen, Mail, Check, Filter, Search } from 'lucide-react';
+import { MessageCircle, MessageCirclePlus, ClipboardList, Clock, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpDown, RotateCcw, Flame, Plus, Tag, Sparkles, Loader2, X, MailOpen, Mail, Check, Filter, Search, Phone } from 'lucide-react';
 import { getCountryFlag } from '../../../utils/countryFlags';
 import { actualizarFaseDesdePortal } from '../../../utils/actualizarFaseLead';
+import { supabase } from '../../../supabaseClient';
 import CrearRespondModal from './CrearRespondModal';
 import WhatsAppWebButton from './WhatsAppWebButton';
 import LlamarButton from '../telnyx/LlamarButton';
@@ -593,7 +594,14 @@ const LeadsTable = ({
   // Callbacks de selección bulk
   onMarcarLeidoBulk,
   onMarcarNoLeidoBulk,
+  tituloTabla = 'Funnel',
+  mostrarFunnel = true,
+  estadosLlamada = null,
+  llamadaDeshabilitada = false,
+  modoAccionesLlamada = null,
 }) => {
+  const tablaLlamadas = modoAccionesLlamada === 'nuevos' || modoAccionesLlamada === 'regular';
+  const mostrarColumnaAcciones = modoAccionesLlamada !== 'regular';
   // Extraer etapas y grupos del prop
   const { etapas: todasLasEtapas = [], grupos: todosLosGrupos = [] } = etapasFunnel;
   
@@ -621,11 +629,37 @@ const LeadsTable = ({
 
   // Estado de selección de filas (bulk actions)
   const [selectedIds, setSelectedIds] = useState(new Set());
+  const [cicloLlamadasIds, setCicloLlamadasIds] = useState(() => new Set());
 
   // Limpiar selección cuando cambia la lista de leads (paginación, filtros)
   useEffect(() => {
     setSelectedIds(new Set());
   }, [leads]);
+
+  useEffect(() => {
+    if (tablaLlamadas) {
+      setCicloLlamadasIds(new Set());
+      return undefined;
+    }
+    const ids = leads.map((lead) => lead.card_id).filter(Boolean);
+    if (ids.length === 0) {
+      setCicloLlamadasIds(new Set());
+      return undefined;
+    }
+    let vivo = true;
+    supabase
+      .from('llamadas_ciclo')
+      .select('lead_id')
+      .in('lead_id', ids)
+      .in('estado', ['nuevo', 'en_seguimiento'])
+      .then(({ data }) => {
+        if (!vivo) return;
+        setCicloLlamadasIds(new Set((data || []).map((fila) => fila.lead_id)));
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [leads, tablaLlamadas]);
 
   const allSelected = leads.length > 0 && leads.every(l => selectedIds.has(l.card_id));
   const someSelected = leads.length > 0 && leads.some(l => selectedIds.has(l.card_id));
@@ -775,10 +809,15 @@ const LeadsTable = ({
         <div className="flex flex-col gap-4">
           {/* Título y Tabs */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-            <h2 className="text-lg font-semibold text-slate-800 flex-shrink-0">Funnel</h2>
+            <h2 className="text-lg font-semibold text-slate-800 flex-shrink-0">{tituloTabla}</h2>
+            {!mostrarFunnel && (
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500 w-fit">
+                {leads.length}
+              </span>
+            )}
             
             {/* Tabs dinámicos con contador - scroll horizontal en mobile */}
-            {todosLosGrupos.length > 1 && (
+            {mostrarFunnel && todosLosGrupos.length > 1 && (
               <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
                 <div className="flex items-center bg-slate-100 rounded-lg p-1 min-w-max">
                   {todosLosGrupos.map((grupo) => {
@@ -809,6 +848,7 @@ const LeadsTable = ({
             )}
 
             {/* Dropdown de filtro Funnel (mismo estado activeEtapas) */}
+            {mostrarFunnel && (
             <div className="sm:ml-auto">
               <FunnelDropdown
                 etapas={etapasAUsar}
@@ -818,9 +858,11 @@ const LeadsTable = ({
                 onApplyEtapas={onSetActiveEtapas}
               />
             </div>
+            )}
           </div>
           
           {/* Chips de filtro por etapa del funnel */}
+          {mostrarFunnel && (
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {etapasParaMostrar.map((etapa) => {
               const count = porEtapa[etapa.id] || 0;
@@ -849,9 +891,10 @@ const LeadsTable = ({
               );
             })}
           </div>
+          )}
 
           {/* Chips de etapas seleccionadas */}
-          {activeEtapas.length > 0 && (
+          {mostrarFunnel && activeEtapas.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-slate-400 mr-0.5">Filtrando:</span>
               {activeEtapas.map(id => {
@@ -955,7 +998,14 @@ const LeadsTable = ({
                 </button>
               </th>
               <th className="text-left py-4 px-4 font-medium text-slate-400 text-xs uppercase tracking-wider">Etapa</th>
+              {estadosLlamada ? (
+                <th className="text-left py-4 px-4 font-medium text-slate-400 text-xs uppercase tracking-wider whitespace-nowrap">Llamada</th>
+              ) : null}
+              {mostrarColumnaAcciones ? (
               <th className="text-right py-4 px-6 font-medium text-slate-400 text-xs uppercase tracking-wider">
+                {tablaLlamadas ? (
+                  <span>Llamar</span>
+                ) : (
                 <div className="flex items-center justify-end gap-2">
                   {/* Filtros: WhatsApp abierta, WhatsApp cerrada, HOT, Emdi */}
                   <div className="flex items-center gap-1">
@@ -1055,7 +1105,9 @@ const LeadsTable = ({
                     </button>
                   </div>
                 </div>
+                )}
               </th>
+              ) : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
@@ -1065,6 +1117,10 @@ const LeadsTable = ({
               const status = lead.estado_gestion || 'sin_gestionar';
               const noRevisado = lead.revisado === false;
               const isHot = lead.is_hot === true;
+              const enCicloLlamadas = !tablaLlamadas && (
+                cicloLlamadasIds.has(lead.card_id)
+                || lead.seguimiento_llamadas === 'en_seguimiento'
+              );
               
               return (
                 <tr 
@@ -1142,21 +1198,34 @@ const LeadsTable = ({
                           {lead.nombre || 'Sin nombre'}
                         </p>
                         {/* Tag del lead con colores dinámicos */}
-                        {lead.label && (() => {
-                          const tagConfig = configTags[lead.label];
-                          const bgColor = tagConfig?.color_tag || '#8B5CF6'; // Violeta por defecto
-                          const textColor = tagConfig?.color_letra_tag || '#FFFFFF'; // Blanco por defecto
-                          return (
-                            <span 
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium mt-0.5"
-                              style={{ backgroundColor: bgColor, color: textColor }}
-                            >
-                              <Tag size={8} />
-                              {lead.label}
-                            </span>
-                          );
-                        })()}
-                        <p className={`text-xs truncate max-w-[140px] ${noRevisado ? 'text-slate-500 font-medium' : 'text-slate-400'} ${lead.label ? 'mt-0.5' : ''}`}>
+                        {(lead.label || enCicloLlamadas) ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                            {lead.label ? (() => {
+                              const tagConfig = configTags[lead.label];
+                              const bgColor = tagConfig?.color_tag || '#8B5CF6';
+                              const textColor = tagConfig?.color_letra_tag || '#FFFFFF';
+                              return (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                                  style={{ backgroundColor: bgColor, color: textColor }}
+                                >
+                                  <Tag size={8} />
+                                  {lead.label}
+                                </span>
+                              );
+                            })() : null}
+                            {enCicloLlamadas ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#1717AF] text-white"
+                                title="Este lead está en el ciclo de llamadas"
+                              >
+                                <Phone size={8} />
+                                Llamadas
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        <p className={`text-xs truncate max-w-[140px] ${noRevisado ? 'text-slate-500 font-medium' : 'text-slate-400'} ${(lead.label || enCicloLlamadas) ? 'mt-0.5' : ''}`}>
                           {lead.comercial_email ? lead.comercial_email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Sin comercial'}
                         </p>
                       </div>
@@ -1220,9 +1289,30 @@ const LeadsTable = ({
                     />
                   </td>
 
+                  {estadosLlamada ? (
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className={`text-xs font-medium ${noRevisado ? 'text-slate-600' : 'text-slate-500'}`}>
+                        {estadosLlamada[lead.card_id] || '—'}
+                      </span>
+                    </td>
+                  ) : null}
+
                   {/* Acciones */}
+                  {mostrarColumnaAcciones ? (
                   <td className="py-4 px-6" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
+                      {tablaLlamadas ? (
+                      <LlamarButton
+                        telefono={lead.telefono}
+                        nombre={lead.nombre}
+                        cardId={lead.card_id}
+                        size={18}
+                        className="p-2.5 rounded-xl transition-all duration-200"
+                        disabled={llamadaDeshabilitada}
+                        titleDisabled="Esta jornada no está abierta"
+                      />
+                      ) : (
+                      <>
                       {/* WhatsApp con contador de ventana 24h */}
                       <WhatsAppButton lead={lead} size={18} onCrearRespond={handleCrearRespond} />
                       <WhatsAppWebButton telefono={lead.telefono} size={18} />
@@ -1232,8 +1322,9 @@ const LeadsTable = ({
                         cardId={lead.card_id}
                         size={18}
                         className="p-2.5 rounded-xl transition-all duration-200"
+                        disabled={llamadaDeshabilitada}
+                        titleDisabled="Esta jornada no está abierta"
                       />
-
                       {/* Marcar como pendiente */}
                       {onMarcarNoRevisado && (
                         <button
@@ -1334,8 +1425,11 @@ const LeadsTable = ({
                           <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
                         </svg>
                       </button>
+                      </>
+                      )}
                     </div>
                   </td>
+                  ) : null}
                 </tr>
               );
             })}

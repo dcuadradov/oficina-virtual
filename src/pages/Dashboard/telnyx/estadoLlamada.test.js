@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { etiquetaEstado, formatearDuracion, llamadaEnCurso } from './estadoLlamada.js';
+import {
+  estadoUiDesdeTelnyx,
+  etiquetaEstado,
+  formatearDuracion,
+  llamadaEnCurso,
+  llamadaVisible,
+  mostrarBotonBuzon,
+} from './estadoLlamada.js';
 
 test('etiqueta los estados visibles de la llamada', () => {
   assert.equal(etiquetaEstado('conectando'), 'Conectando…');
@@ -21,4 +28,24 @@ test('en curso cubre desde que se pide el token hasta que cuelgan', () => {
   assert.equal(llamadaEnCurso('activa'), true);
   assert.equal(llamadaEnCurso('idle'), false);
   assert.equal(llamadaEnCurso('error'), false);
+});
+
+test('el widget clasificado sigue visible cuando la llamada ya terminó', () => {
+  assert.equal(llamadaVisible('terminada'), true);
+  assert.equal(llamadaEnCurso('terminada'), false);
+});
+
+test('early de Telnyx se muestra como sonando', () => {
+  assert.equal(estadoUiDesdeTelnyx('trying'), 'marcando');
+  assert.equal(estadoUiDesdeTelnyx('early'), 'sonando');
+  assert.equal(estadoUiDesdeTelnyx('active'), 'activa');
+});
+
+test('Buzón está disponible mientras suena y si Telnyx ya marcó active', () => {
+  assert.equal(mostrarBotonBuzon('marcando', null), true);
+  assert.equal(mostrarBotonBuzon('sonando', null), true);
+  assert.equal(mostrarBotonBuzon('activa', null), true);
+  assert.equal(mostrarBotonBuzon('terminada', 'activa'), true);
+  assert.equal(mostrarBotonBuzon('terminada', 'lnc'), false);
+  assert.equal(mostrarBotonBuzon('terminada', 'buzon'), false);
 });

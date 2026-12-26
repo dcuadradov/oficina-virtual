@@ -34,13 +34,15 @@ import MetricasAsignaciones from './components/MetricasAsignaciones';
 import MetricasPerformance from './components/MetricasPerformance';
 import Informe from './components/Informe/Informe';
 import Contacto from './components/Contacto/Contacto';
+import Llamadas from './components/Llamadas/Llamadas';
 import { indexMonthConfigs, parseInformeDates } from './components/Informe/informeFiltros';
 import { clicEnDia, comoLista, fijarLista } from '../../utils/fechaSeleccion';
 import { aplicarBusquedaAQuery } from './busquedaLeads';
 import { MAIN_TAB_ROW, MAIN_TAB_SCROLLER, mainTabClass } from './mainTabs';
 import { TelnyxLlamadaProvider } from './telnyx/TelnyxLlamada';
 import RegistroFichaLlamada from './telnyx/RegistroFichaLlamada';
-import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Mail, Phone } from 'lucide-react';
+import CicloLlamadaProvider from './components/Llamadas/CicloLlamadaProvider';
+import { LogOut, RefreshCcw, Home, Table, CalendarDays, UserPlus, BarChart3, FileBarChart2, Mail, Phone, PhoneCall } from 'lucide-react';
 
 // Configuración de paginación
 const LEADS_PER_PAGE = 50;
@@ -407,6 +409,32 @@ export default function Dashboard() {
   const handleCloseSidebar = () => {
     setSidebarOpen(false);
     setTimeout(() => setSelectedLead(null), 300);
+  };
+
+  const handleOpenLeadLlamadas = async (leadOrCardId, seguimiento, tab = 'info') => {
+    try {
+      let data = leadOrCardId && typeof leadOrCardId === 'object' ? leadOrCardId : null;
+      if (!data) {
+        const result = await supabase
+          .from('leads')
+          .select('*')
+          .eq('card_id', leadOrCardId)
+          .single();
+        if (result.error) throw result.error;
+        data = result.data;
+      }
+      if (data) {
+        setSelectedLead(data);
+        setInitialTab(tab);
+        setSidebarOpen(true);
+      }
+    } catch (error) {
+      console.error('Error abriendo lead desde Llamadas:', error);
+    }
+  };
+
+  const handleVerLeadLlamada = async (cardId) => {
+    await handleOpenLeadLlamadas(cardId, null, 'historial');
   };
 
   // Función para abrir un lead desde una notificación
@@ -1556,6 +1584,7 @@ export default function Dashboard() {
 
   return (
     <TelnyxLlamadaProvider>
+      <CicloLlamadaProvider onVerLead={handleVerLeadLlamada}>
       <RegistroFichaLlamada onAbrirLead={handleOpenLeadFromNotification} />
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100">
       {/* Patrón de fondo decorativo */}
@@ -1671,6 +1700,15 @@ export default function Dashboard() {
                   >
                     <Phone size={18} />
                     Contacto
+                  </button>
+                )}
+                {!esSetter && (
+                  <button
+                    onClick={() => setActiveView('llamadas')}
+                    className={mainTabClass(activeView === 'llamadas')}
+                  >
+                    <PhoneCall size={18} />
+                    Llamadas
                   </button>
                 )}
               </div>
@@ -2126,6 +2164,21 @@ export default function Dashboard() {
                 userEmail={userEmail}
                 onOpenLead={handleOpenLeadFromNotification}
               />
+            ) : activeView === 'llamadas' && !esSetter ? (
+              <Llamadas
+                comerciales={comerciales}
+                puedeVerTodos={puedeVerTodos}
+                userEmail={userEmail}
+                onOpenLead={handleOpenLeadLlamadas}
+                etapasFunnel={etapasFunnel}
+                coloresFases={coloresFases}
+                configTags={configTags}
+                onMarcarNoRevisado={handleMarcarNoRevisado}
+                onToggleHot={handleToggleHot}
+                onToggleGestionWA={handleToggleGestionWhatsApp}
+                onMarcarLeidoBulk={handleMarcarLeidoBulk}
+                onMarcarNoLeidoBulk={handleMarcarNoLeidoBulk}
+              />
             ) : null}
           </div>
         )}
@@ -2171,6 +2224,7 @@ export default function Dashboard() {
         onGenerado={() => fetchLeads(true, currentPage)}
       />
     </div>
+      </CicloLlamadaProvider>
     </TelnyxLlamadaProvider>
   );
 }
