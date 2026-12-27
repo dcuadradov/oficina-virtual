@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { 
   X, 
   Phone, 
@@ -877,6 +877,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   const recordatoriosContainerRef = useRef(null);
   const seguimientoInputRef = useRef(null);
   const sidebarContentRef = useRef(null);
+  const mostrarUltimoSeguimientoRef = useRef(false);
+  const scrollSeguimientoAntesDeCargarRef = useRef(null);
   
   // Refs para inputs de búsqueda en dropdowns
   const categoriaSearchRef = useRef(null);
@@ -2566,6 +2568,13 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   // Cargar más recordatorios (infinite scroll)
   const loadMoreRecordatorios = () => {
     if (!loadingRecordatorios && hasMoreRecordatorios) {
+      const lista = recordatoriosContainerRef.current;
+      if (lista) {
+        scrollSeguimientoAntesDeCargarRef.current = {
+          scrollTop: lista.scrollTop,
+          scrollHeight: lista.scrollHeight,
+        };
+      }
       fetchRecordatorios(recordatoriosPage + 1);
     }
   };
@@ -2725,6 +2734,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         created_at: data.created_at || new Date().toISOString(),
         usuarios: { nombre: userName }
       };
+      mostrarUltimoSeguimientoRef.current = true;
       setRecordatorios(prev => [comentarioConNombre, ...prev]);
       setNuevoMensaje('');
       setCategoriaSeleccionada('Otro'); // Reset a default
@@ -2754,13 +2764,10 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
     }
   };
 
-  // Manejar scroll para infinite scroll (con flex-col-reverse)
+  // Cargar más al acercarse al inicio del historial (mensajes antiguos)
   const handleScroll = (e) => {
-    const { scrollTop, scrollHeight, clientHeight } = e.target;
-    // Con flex-col-reverse el scroll empieza en 0 y va negativo hacia arriba
-    // Detectamos si está cerca del tope (mensajes antiguos)
-    const isNearTop = scrollTop <= -scrollHeight + clientHeight + 150;
-    if (isNearTop && !loadingRecordatorios && hasMoreRecordatorios) {
+    const { scrollTop } = e.target;
+    if (scrollTop <= 150 && !loadingRecordatorios && hasMoreRecordatorios) {
       loadMoreRecordatorios();
     }
   };
@@ -2768,6 +2775,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   // Cargar recordatorios cuando cambia el lead o se abre el tab
   useEffect(() => {
     if (isOpen && lead?.card_id && activeTab === 'seguimiento') {
+      mostrarUltimoSeguimientoRef.current = true;
       setRecordatorios([]);
       setRecordatoriosPage(0);
       setHasMoreRecordatorios(true);
@@ -2779,20 +2787,25 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       setAsuntoCorreo('');
       setSiglaDropdownOpen(null);
       fetchRecordatorios(0, true);
-      
-      // Scroll al final para ver mensajes recientes e input (estilo chat)
-      setTimeout(() => {
-        // Scroll del contenedor de mensajes
-        if (recordatoriosContainerRef.current) {
-          recordatoriosContainerRef.current.scrollTop = recordatoriosContainerRef.current.scrollHeight;
-        }
-        // Scroll del sidebar (contenedor padre)
-        if (sidebarContentRef.current) {
-          sidebarContentRef.current.scrollTop = sidebarContentRef.current.scrollHeight;
-        }
-      }, 300);
     }
   }, [isOpen, lead?.card_id, activeTab, fetchRecordatorios]);
+
+  useLayoutEffect(() => {
+    if (activeTab !== 'seguimiento' || loadingRecordatorios) return;
+    const lista = recordatoriosContainerRef.current;
+    if (!lista) return;
+
+    if (scrollSeguimientoAntesDeCargarRef.current) {
+      const previo = scrollSeguimientoAntesDeCargarRef.current;
+      lista.scrollTop = lista.scrollHeight - previo.scrollHeight + previo.scrollTop;
+      scrollSeguimientoAntesDeCargarRef.current = null;
+      return;
+    }
+
+    if (!mostrarUltimoSeguimientoRef.current) return;
+    lista.scrollTop = lista.scrollHeight;
+    mostrarUltimoSeguimientoRef.current = false;
+  }, [activeTab, loadingRecordatorios, recordatorios]);
 
   // Cargar categorías de seguimiento
   useEffect(() => {
@@ -3937,7 +3950,14 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
           </div>
 
           {/* Contenido del tab - con scroll */}
-          <div ref={sidebarContentRef} className="flex-1 overflow-y-auto p-6">
+          <div
+            ref={sidebarContentRef}
+            className={`flex-1 p-6 ${
+              activeTab === 'seguimiento'
+                ? 'overflow-hidden flex flex-col min-h-0'
+                : 'overflow-y-auto'
+            }`}
+          >
             {activeTab === 'info' && (
               <div className="flex flex-col h-full">
                 {/* Sub-tabs */}
@@ -5384,12 +5404,12 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
 
             {activeTab === 'seguimiento' && (() => {
               return (
-              <div className="flex flex-col" style={{ height: 'calc(100vh - 380px)', minHeight: '300px' }}>
+              <div className="flex flex-col flex-1 min-h-0 h-full">
                 {/* Lista de seguimientos - scroll */}
                 <div 
                   ref={recordatoriosContainerRef}
                   onScroll={handleScroll}
-                  className="flex-1 overflow-y-auto space-y-3 pr-1"
+                  className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1"
                 >
                   {recordatorios.length === 0 && !loadingRecordatorios ? (
                     <div className="flex flex-col items-center justify-center py-12 text-center">
