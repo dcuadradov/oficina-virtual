@@ -106,6 +106,8 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 ## 6. Seguimientos
 
 - Se puede ver todo el historial de seguimientos como una conversación, de lo más nuevo a lo más viejo.
+- En la ficha, esa lista ocupa el alto libre de la tarjeta. El formulario para escribir queda abajo.
+- Al entrar a Seguimiento, la lista muestra el último seguimiento, el más reciente. Si se sale de esa pestaña y se vuelve, también.
 - Se puede filtrar los seguimientos por categoría.
 - Se puede escribir un seguimiento nuevo eligiendo categoría. El detalle (texto libre) es opcional: con las siglas de llamada, mensaje y/o correo basta.
 - Al crear un seguimiento hay que marcar el resultado de la llamada (LNC., LC., LA., LNE.), del mensaje de WhatsApp (MC., MNC., MA., MNE.) y/o del correo (`CE.`, correo enviado). LNE. y MNE. son número errado. Por defecto vienen MNC. y LNC.; el correo viene en N/A. Puede ser uno, dos o los tres; sin al menos uno no se guarda. Un seguimiento solo de correo no obliga a poner LNC. ni MNC. Si se marca `CE.`, hay que escribir el asunto; queda en `asunto_correo`. Si el detalle va vacío, el texto queda `Se envió correo con el asunto "XXXX"`.

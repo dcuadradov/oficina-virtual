@@ -121,7 +121,7 @@ $$;
 create or replace function public.fn_llamadas_registrar_intento(
   p_lead_id text,
   p_resultado text,
-  p_comentario_id uuid default null
+  p_comentario_id text default null
 )
 returns void
 language plpgsql

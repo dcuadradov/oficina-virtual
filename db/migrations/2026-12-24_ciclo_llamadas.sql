@@ -210,7 +210,7 @@ create table if not exists public.llamadas_contacto (
   estado text not null default 'pendiente'
     check (estado in ('pendiente', 'segundo', 'llamado', 'no_llamado', 'contesto', 'numero_errado')),
   intentos smallint not null default 0,
-  comentario_id uuid,
+  comentario_id text,
   created_at timestamptz not null default now(),
   unique (ciclo_id, es_llegada, dia, ventana_id)
 );
@@ -634,7 +634,7 @@ $$;
 create or replace function public.fn_llamadas_registrar_intento(
   p_lead_id text,
   p_resultado text,
-  p_comentario_id uuid default null
+  p_comentario_id text default null
 )
 returns void
 language plpgsql
@@ -940,7 +940,7 @@ begin
       where c.lead_id = new.lead_id
         and c.estado <> 'terminado'
     ) then
-      perform public.fn_llamadas_registrar_intento(new.lead_id, 'contesto', new.id);
+      perform public.fn_llamadas_registrar_intento(new.lead_id, 'contesto', new.id::text);
     end if;
   elsif v_sigla = 'LNE.' then
     if exists (
@@ -948,7 +948,7 @@ begin
       where c.lead_id = new.lead_id
         and c.estado <> 'terminado'
     ) then
-      perform public.fn_llamadas_registrar_intento(new.lead_id, 'numero_errado', new.id);
+      perform public.fn_llamadas_registrar_intento(new.lead_id, 'numero_errado', new.id::text);
     end if;
   elsif v_sigla = 'LNC.' then
     update public.llamadas_nuevo_dia
@@ -1031,7 +1031,7 @@ grant select on public.llamadas_nuevo_dia to authenticated;
 
 grant execute on function public.fn_llamadas_asegurar_nuevos_hoy() to authenticated;
 grant execute on function public.fn_llamadas_ya_intente(text) to authenticated;
-grant execute on function public.fn_llamadas_registrar_intento(text, text, uuid) to authenticated;
+grant execute on function public.fn_llamadas_registrar_intento(text, text, text) to authenticated;
 grant execute on function public.fn_llamadas_salir(text, text) to authenticated;
 grant execute on function public.fn_llamadas_hoy() to authenticated;
 grant execute on function public.fn_llamadas_cfg() to authenticated;
