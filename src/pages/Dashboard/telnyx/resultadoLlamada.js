@@ -60,6 +60,8 @@ export function textoDeResultado(codigo) {
   if (codigo === 'ocupado') return 'Ocupado';
   if (codigo === 'rechazada') return 'Llamada rechazada';
   if (codigo === 'buzon') return 'Buzón';
+  if (codigo === 'no_contesto') return 'Timbró, pero el usuario no contestó';
+  if (codigo === 'numero_errado') return 'El número está errado';
   return '';
 }
 

@@ -1,3 +1,7 @@
+import { partesZona } from './llamadasVentanas.js';
+
+export const MINUTO_FIN_JORNADA = 20 * 60;
+
 export function etiquetaEstadoFila(estadoOContacto, estados = {}) {
   const estado = typeof estadoOContacto === 'string'
     ? estadoOContacto
@@ -7,9 +11,24 @@ export function etiquetaEstadoFila(estadoOContacto, estados = {}) {
   return estados[estado] || estado;
 }
 
-export function estadoSiVentanaCerrada(estado, ventanaCerrada) {
-  if (ventanaCerrada && (estado === 'pendiente' || estado === 'segundo')) return 'no_llamado';
-  return estado;
+export function minutosLlegada(llegadaAt, zona) {
+  if (!llegadaAt) return null;
+  const fecha = new Date(llegadaAt);
+  if (Number.isNaN(fecha.getTime())) return null;
+  return partesZona(fecha, zona).minutos;
+}
+
+export function esFueraDeJornada({ ciclo, contacto, zona, finJornadaMin = MINUTO_FIN_JORNADA } = {}) {
+  if (!contacto?.es_llegada) return false;
+  if (Number(contacto.intentos || 0) > 0) return false;
+  const minutos = minutosLlegada(ciclo?.llegada_at, zona);
+  return minutos != null && minutos >= finJornadaMin;
+}
+
+export function estadoSiVentanaCerrada(estado, ventanaCerrada, extra = {}) {
+  if (!ventanaCerrada || (estado !== 'pendiente' && estado !== 'segundo')) return estado;
+  if (esFueraDeJornada(extra)) return 'fuera_de_jornada';
+  return 'no_llamado';
 }
 
 export function faltaContactar(fila) {
@@ -26,20 +45,19 @@ export function coincideBusqueda(fila, texto) {
     || (pareceTelefono && telefono.includes(digitos));
 }
 
-export function filaVisible(fila, { cola, busqueda, estadoFiltro }) {
-  if (fila.cola !== cola) return false;
+export function filaVisible(fila, { busqueda, estadoFiltro }) {
   if (!coincideBusqueda(fila, busqueda)) return false;
   if (estadoFiltro === 'pendientes') return faltaContactar(fila);
   if (estadoFiltro !== 'todos' && fila.estado !== estadoFiltro) return false;
   return true;
 }
 
-export function contactoDeVentana(contactos, { leadId, fecha, ventanaId, cola }) {
+export function contactoDeVentana(contactos, { leadId, fecha, ventanaId, esLlegada }) {
   return (contactos || []).find((item) => (
     item.lead_id === leadId
     && item.fecha === fecha
     && item.ventana_id === ventanaId
-    && (cola === 'nuevos' ? item.es_llegada : !item.es_llegada)
+    && Boolean(item.es_llegada) === Boolean(esLlegada)
   )) || null;
 }
 
@@ -47,35 +65,29 @@ export function armarFilasCola({
   leads,
   ciclos,
   contactos,
-  nuevosDia,
-  cola,
   fecha,
   ventanaId,
   comercial,
   ventanaCerrada = false,
+  zona,
+  finJornadaMin = MINUTO_FIN_JORNADA,
 }) {
   const porLead = Object.fromEntries((leads || []).map((lead) => [lead.card_id, lead]));
-  const nuevoPorLead = Object.fromEntries((nuevosDia || []).map((fila) => [fila.lead_id, fila]));
 
   return (ciclos || [])
     .filter((ciclo) => {
       if (comercial && ciclo.comercial_email !== comercial) return false;
-      if (cola === 'nuevos') {
-        const nuevo = nuevoPorLead[ciclo.lead_id];
-        return ciclo.estado === 'nuevo'
-          && ciclo.fecha_llegada === fecha
-          && nuevo
-          && !nuevo.ya_intentado;
-      }
+      if (ciclo.estado === 'nuevo') return ciclo.fecha_llegada === fecha;
       return ciclo.estado === 'en_seguimiento';
     })
     .map((ciclo) => {
       const lead = porLead[ciclo.lead_id];
+      const esNuevo = ciclo.estado === 'nuevo';
       const contacto = contactoDeVentana(contactos, {
         leadId: ciclo.lead_id,
         fecha,
         ventanaId,
-        cola,
+        esLlegada: esNuevo,
       });
       if (!lead || !contacto) return null;
       return {
@@ -83,17 +95,22 @@ export function armarFilasCola({
         nombre: lead.nombre || 'Sin nombre',
         telefono: lead.telefono || '',
         comercial_email: lead.comercial_email || ciclo.comercial_email || '',
-        cola,
-        estado: estadoSiVentanaCerrada(contacto.estado, ventanaCerrada),
+        estado: estadoSiVentanaCerrada(contacto.estado, ventanaCerrada, {
+          ciclo,
+          contacto,
+          zona,
+          finJornadaMin,
+        }),
         contacto,
         ciclo,
         lead,
-        esNuevo: cola === 'nuevos',
+        esNuevo,
       };
     })
     .filter(Boolean)
     .sort((a, b) => {
-      if (cola === 'nuevos') {
+      if (a.esNuevo !== b.esNuevo) return a.esNuevo ? -1 : 1;
+      if (a.esNuevo) {
         return String(a.ciclo.llegada_at || '').localeCompare(String(b.ciclo.llegada_at || ''));
       }
       const dia = (a.ciclo.dia_actual || 0) - (b.ciclo.dia_actual || 0);
@@ -108,7 +125,7 @@ export function historialDesdeContactos(contactos) {
   if (llegada.length > 0) {
     grupos.push({
       clave: 'llegada',
-      etiqueta: 'Llegada',
+      etiqueta: 'Día 0',
       fecha: llegada[0].fecha,
       contactos: llegada.sort((a, b) => a.orden - b.orden),
     });

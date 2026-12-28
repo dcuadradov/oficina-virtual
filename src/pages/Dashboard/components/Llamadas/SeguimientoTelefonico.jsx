@@ -16,6 +16,13 @@ function Circulo({ estado }) {
       </span>
     );
   }
+  if (estado === 'fuera_de_jornada') {
+    return (
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-300 text-slate-700" title="Fuera de jornada">
+        <span className="h-2 w-2 rounded-full bg-slate-600" />
+      </span>
+    );
+  }
   if (estado === 'contesto') {
     return (
       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1717AF] text-white" title="Contestó">
@@ -58,7 +65,7 @@ export default function SeguimientoTelefonico({ ciclo, grupos, causaTexto, diaAc
         <p className="mt-0.5 text-xs text-slate-500">
           {terminado
             ? 'Este lead ya salió del ciclo de llamadas.'
-            : (diaActual ? `Día ${diaActual} del ciclo` : 'Día de llegada')}
+            : (diaActual ? `Día ${diaActual} del ciclo` : 'Día 0')}
         </p>
       </div>
 

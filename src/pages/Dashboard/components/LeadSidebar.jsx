@@ -55,6 +55,7 @@ import { historialDesdeContactos } from './Llamadas/colasLlamadas';
 import { cargarConfigLlamadas } from './Llamadas/llamadasConfig';
 import { cicloLlamadasAbierto } from './Llamadas/cicloAbierto';
 import { sacarDelCicloLlamadas } from './Llamadas/sacarDelCicloLlamadas';
+import { useCicloLlamada } from './Llamadas/cicloLlamadaContext';
 import { OPCIONES_LLAMADA, OPCIONES_MENSAJE, SIGLA_LLAMADA_DEFAULT, SIGLA_MENSAJE_DEFAULT, camposCanal, enriquecerComentarioConCanal, tieneSiglaCanal as haySiglaCanal, textoDetalleConCanal } from '../canalSiglas';
 import { SIGLA_CORREO, asuntoCorreoParaGuardar, textoCorreoEnviado } from '../correoSeguimiento';
 import { listPresentationRuns } from '../../../lib/presentation/runs';
@@ -623,6 +624,7 @@ const sortCategorias = (arr) =>
   });
 
 const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', etapasFunnel = { etapas: [], grupos: [] }, onMarcarNoRevisado, onRefreshData, comerciales = [], puedeVerTodos = false, configTags = {} }) => {
+  const cicloLlamada = useCicloLlamada();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [subActiveTab, setSubActiveTab] = useState('informacion'); // 'informacion' | 'pitch' | 'resumen-ia'
   const [pitchSectionTab, setPitchSectionTab] = useState('meet'); // 'meet' | 'presentacion'
@@ -2675,13 +2677,33 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         asunto_correo: asuntoCorreoGuardado,
       };
       
-      const { data, error } = await supabase
-        .from('comentarios')
-        .insert([nuevoComentario])
-        .select()
-        .single();
+      const reemplazarId = (
+        (siglaLlamada === 'LC.' || siglaLlamada === 'LA.')
+        && cicloLlamada?.comentarioAReemplazar
+      ) ? cicloLlamada.comentarioAReemplazar : null;
+
+      const { data, error } = reemplazarId
+        ? await supabase
+          .from('comentarios')
+          .update({
+            created_at: new Date().toISOString(),
+            texto: nuevoComentario.texto,
+            categoria: nuevoComentario.categoria,
+            llamada: nuevoComentario.llamada,
+            mensaje: nuevoComentario.mensaje,
+            correo: nuevoComentario.correo,
+          })
+          .eq('id', reemplazarId)
+          .select()
+          .single()
+        : await supabase
+          .from('comentarios')
+          .insert([nuevoComentario])
+          .select()
+          .single();
       
       if (error) throw error;
+      if (reemplazarId) cicloLlamada?.consumirComentarioAReemplazar?.();
 
       const estabaEnCiclo = enCicloLlamadas;
       let salioDelCiclo = true;

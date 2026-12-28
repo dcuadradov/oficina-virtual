@@ -433,8 +433,8 @@ export default function Dashboard() {
     }
   };
 
-  const handleVerLeadLlamada = async (cardId) => {
-    await handleOpenLeadLlamadas(cardId, null, 'historial');
+  const handleContestoLead = async (cardId) => {
+    await handleOpenLeadLlamadas(cardId, null, 'seguimiento');
   };
 
   // Función para abrir un lead desde una notificación
@@ -1584,7 +1584,7 @@ export default function Dashboard() {
 
   return (
     <TelnyxLlamadaProvider>
-      <CicloLlamadaProvider onVerLead={handleVerLeadLlamada} userEmail={userEmail} puedeVerTodos={puedeVerTodos}>
+      <CicloLlamadaProvider onContestoLead={handleContestoLead} userEmail={userEmail} puedeVerTodos={puedeVerTodos}>
       <RegistroFichaLlamada onAbrirLead={handleOpenLeadFromNotification} />
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100">
       {/* Patrón de fondo decorativo */}

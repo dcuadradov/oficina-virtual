@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Mic,
-  MicOff,
-  Phone,
-  PhoneOff,
-  SquareArrowOutUpRight,
-  X,
-} from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, X } from 'lucide-react';
 import { etiquetaEstado } from './estadoLlamada';
 
 export default function WidgetLlamadaClasificado({
@@ -19,21 +12,22 @@ export default function WidgetLlamadaClasificado({
   duracion,
   enVentana = false,
   alertaInexistente = false,
-  mostrarBuzon = false,
-  mostrarYaIntente = false,
-  mostrarIntentarOtraVez = false,
-  mostrarReanudar = false,
-  mostrarCancelarModo = false,
   intentoTexto = '',
   countdown = '',
   faltanTexto = '',
+  origen = 'gestion',
+  mostrarCancelarModo = false,
+  cancelarDeshabilitado = false,
+  mostrarReanudar = false,
+  mostrarIntentarOtraVez = false,
+  clasificacionDeshabilitada = false,
   onMute,
   onColgar,
-  onVerLead,
   onCerrar,
+  onContesto,
+  onNoContesto,
   onBuzon,
   onNumeroErrado,
-  onYaIntente,
   onIntentarOtraVez,
   onReanudar,
   onCancelarModo,
@@ -57,22 +51,16 @@ export default function WidgetLlamadaClasificado({
   if (!visible) return null;
 
   const terminada = status === 'terminada';
-  const accionesClasificacion = [
-    mostrarBuzon ? 'buzon' : null,
-    'errado',
-    mostrarYaIntente ? 'yaIntente' : null,
-    mostrarCancelarModo ? 'cancelar' : null,
-  ].filter(Boolean);
-  const claseAccion = (indice, base) => (
-    `${base}${accionesClasificacion.length % 2 === 1 && indice === accionesClasificacion.length - 1 ? ' col-span-2' : ''}`
-  );
+  const enLlamadas = origen === 'llamadas';
+  const botonSecundario = 'rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300';
+  const botonPrimario = 'mt-2 w-full rounded-xl bg-[#1717AF] px-2 py-2 text-xs font-medium text-white hover:bg-[#02214A]';
 
   return (
     <div
       className={`${
         enVentana
-          ? 'w-full rounded-2xl border border-[#1717AF]/20'
-          : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,22rem)] rounded-2xl border border-[#1717AF]/20 shadow-xl'
+          ? 'w-full overflow-hidden rounded-2xl border border-[#1717AF]/20'
+          : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,22rem)] overflow-hidden rounded-2xl border border-[#1717AF]/20 shadow-xl'
       } bg-white p-3`}
     >
       <div className="flex items-start gap-3">
@@ -88,9 +76,9 @@ export default function WidgetLlamadaClasificado({
           {leadTelefono ? (
             <p className="truncate text-[11px] text-slate-400">{leadTelefono}</p>
           ) : null}
-          {intentoTexto || countdown || faltanTexto ? (
+          {intentoTexto || (enLlamadas && (faltanTexto || countdown)) ? (
             <p className="mt-1 truncate text-[11px] text-slate-500">
-              {[intentoTexto, faltanTexto, countdown].filter(Boolean).join(' · ')}
+              {[intentoTexto, enLlamadas ? faltanTexto : '', enLlamadas ? countdown : ''].filter(Boolean).join(' · ')}
             </p>
           ) : null}
         </div>
@@ -110,8 +98,8 @@ export default function WidgetLlamadaClasificado({
         </p>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {!terminada ? (
+      {!terminada ? (
+        <div className="mt-3 flex items-center gap-1.5">
           <button
             type="button"
             onClick={onMute}
@@ -120,80 +108,74 @@ export default function WidgetLlamadaClasificado({
           >
             {muted ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onVerLead}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <SquareArrowOutUpRight size={14} />
-          Ver lead
-        </button>
-        {!terminada ? (
           <button
             type="button"
             onClick={onColgar}
-            className="rounded-xl bg-rose-600 p-2 text-white hover:bg-rose-700"
+            className="ml-auto rounded-xl bg-rose-600 p-2 text-white hover:bg-rose-700"
             title="Colgar"
           >
             <PhoneOff size={18} />
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className="mt-2 grid grid-cols-2 gap-1.5">
-        {mostrarBuzon ? (
-          <button
-            type="button"
-            onClick={onBuzon}
-            className={claseAccion(accionesClasificacion.indexOf('buzon'), 'rounded-xl border border-slate-200 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50')}
-          >
-            Buzón
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={onContesto}
+          disabled={clasificacionDeshabilitada}
+          className="rounded-xl bg-[#1717AF] px-2 py-2 text-xs font-medium text-white hover:bg-[#02214A] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+        >
+          Contestó
+        </button>
+        <button
+          type="button"
+          onClick={onNoContesto}
+          disabled={clasificacionDeshabilitada}
+          className={botonSecundario}
+        >
+          No contestó
+        </button>
+        <button
+          type="button"
+          onClick={onBuzon}
+          disabled={clasificacionDeshabilitada}
+          className={botonSecundario}
+        >
+          Buzón
+        </button>
         <button
           type="button"
           onClick={onNumeroErrado}
-          className={claseAccion(accionesClasificacion.indexOf('errado'), 'rounded-xl border border-amber-200 bg-amber-50 px-2 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100')}
+          disabled={clasificacionDeshabilitada && !alertaInexistente}
+          className="rounded-xl border border-amber-200 bg-amber-50 px-2 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
         >
           Número errado
         </button>
-        {mostrarYaIntente ? (
-          <button
-            type="button"
-            onClick={onYaIntente}
-            className={claseAccion(accionesClasificacion.indexOf('yaIntente'), 'rounded-xl border border-slate-200 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50')}
-          >
-            Ya intenté
-          </button>
-        ) : null}
-        {mostrarCancelarModo ? (
-          <button
-            type="button"
-            onClick={onCancelarModo}
-            className={claseAccion(accionesClasificacion.indexOf('cancelar'), 'rounded-xl border border-slate-200 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50')}
-          >
-            Cancelar modo llamada
-          </button>
-        ) : null}
       </div>
 
-      {mostrarIntentarOtraVez ? (
+      {mostrarCancelarModo ? (
         <button
           type="button"
-          onClick={onIntentarOtraVez}
-          className="mt-2 w-full rounded-xl bg-[#1717AF] px-2 py-2 text-xs font-medium text-white hover:bg-[#02214A]"
+          onClick={onCancelarModo}
+          disabled={cancelarDeshabilitado}
+          className={`mt-2 w-full rounded-xl px-2 py-2 text-xs font-medium ${
+            cancelarDeshabilitado
+              ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+              : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
         >
-          Intentar otra vez
+          Cancelar modo llamada
         </button>
       ) : null}
       {mostrarReanudar ? (
-        <button
-          type="button"
-          onClick={onReanudar}
-          className="mt-2 w-full rounded-xl bg-[#1717AF] px-2 py-2 text-xs font-medium text-white hover:bg-[#02214A]"
-        >
+        <button type="button" onClick={onReanudar} className={botonPrimario}>
           Reanudar modo llamada
+        </button>
+      ) : null}
+      {mostrarIntentarOtraVez ? (
+        <button type="button" onClick={onIntentarOtraVez} className={botonPrimario}>
+          Intentar otra vez
         </button>
       ) : null}
     </div>

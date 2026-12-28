@@ -6,6 +6,7 @@ const VACIO = {
   zona: 'America/Bogota',
   intentosPorContacto: 2,
   faseNumeroErrado: 'Datos de contacto errados',
+  finJornadaMin: 20 * 60,
   ventanas: VENTANAS_SEMILLA,
   causas: {},
   estados: {},
@@ -14,6 +15,16 @@ const VACIO = {
 
 let cache = null;
 let carga = null;
+
+function minutosDeHora(valor) {
+  const texto = String(valor || '');
+  const partes = texto.split(':');
+  if (partes.length < 2) return null;
+  const horas = Number(partes[0]);
+  const minutos = Number(partes[1]);
+  if (!Number.isFinite(horas) || !Number.isFinite(minutos)) return null;
+  return horas * 60 + minutos;
+}
 
 function configVacia() {
   return {
@@ -68,6 +79,7 @@ export async function cargarConfigLlamadas({ forzar = false } = {}) {
       zona: cfgRes.data.zona || VACIO.zona,
       intentosPorContacto: cfgRes.data.intentos_por_contacto,
       faseNumeroErrado: cfgRes.data.fase_numero_errado || VACIO.faseNumeroErrado,
+      finJornadaMin: minutosDeHora(cfgRes.data.fin_jornada_comercial) ?? VACIO.finJornadaMin,
       ventanas: ventanas.length > 0 ? ventanas : VENTANAS_SEMILLA,
       causas,
       estados,
