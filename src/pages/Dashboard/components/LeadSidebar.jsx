@@ -2669,7 +2669,11 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
         lead_id: lead.card_id,
         texto: textoFinal,
         autor_email: userEmail || 'unknown',
-        origen: 'Seguimiento',
+        origen: (
+          cicloLlamada?.modo?.activo
+          && cicloLlamada?.modo?.tipo === 'lista'
+          && String(cicloLlamada?.sesion?.lead?.card_id || '') === String(lead.card_id)
+        ) ? 'Lista llamadas' : 'Seguimiento',
         fase: lead.fase_nombre_pipefy || null,
         etapa_funnel: lead.etapa_funnel || null,
         categoria: categoriaSeleccionada || 'Otro',

@@ -9,6 +9,7 @@ import { cargarConfigLlamadas } from './llamadasConfig';
 import { cicloAplicaAUsuario, comercialEnListaCiclo } from './cicloComercial';
 import {
   armarFilasCola,
+  coincideBusqueda,
   etiquetaEstadoFila,
   faltaContactar,
   filaVisible,
@@ -16,11 +17,35 @@ import {
 import {
   catalogoVentanas,
   cuentaJornada,
+  esDiaHabil,
   estadoDeVentana,
   partesBogota,
   puedeEntrarModo,
   ventanaPorMinutos,
 } from './llamadasVentanas';
+import ModalCrearLista from './ModalCrearLista';
+import ModalHistorialListas from './ModalHistorialListas';
+import {
+  cargarFilaListaLead,
+  cargarLeadsDeLista,
+  cargarListas,
+  colaDeLista,
+  generarLista,
+  mensajeErrorLista,
+  reactivarLista,
+} from './listasApi';
+import {
+  aplicarCambioLista,
+  aplicarFilaLista,
+  colaLeadsVisible,
+  duenoListaVista,
+  etiquetaEstadoLista,
+  faltaContactarLista,
+  filaListaVisible,
+  listaActivaDe,
+  puedeCrearLista,
+  resumenLista,
+} from './listasLlamadas';
 
 const PILL = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border';
 const PILL_IDLE = 'bg-white text-slate-600 border-slate-200 hover:border-[#1717AF]/50 hover:text-[#1717AF]';
@@ -77,6 +102,7 @@ function OpcionMenu({ activa, onClick, children }) {
 
 export default function Llamadas({
   comerciales = [],
+  monthConfigs = {},
   puedeVerTodos = false,
   userEmail,
   onOpenLead,
@@ -106,7 +132,18 @@ export default function Llamadas({
   const [aviso, setAviso] = useState('');
   const [menu, setMenu] = useState(null);
   const [config, setConfig] = useState(ciclo?.config || null);
+  const [listas, setListas] = useState([]);
+  const [filasLista, setFilasLista] = useState([]);
+  const [ultimosLista, setUltimosLista] = useState({});
+  const [errorLista, setErrorLista] = useState('');
+  const [modalCrear, setModalCrear] = useState(false);
+  const [modalHistorial, setModalHistorial] = useState(false);
+  const [colaVista, setColaVista] = useState('regular');
   const cargaSeq = useRef(0);
+  const cargaListaSeq = useRef(0);
+  const [listaCambioN, setListaCambioN] = useState(0);
+  const [respaldoLista, setRespaldoLista] = useState(null);
+  const listaConfirmadoVisto = useRef(0);
 
   const ventanas = catalogoVentanas().ventanas;
   const estadoVentanaVista = estadoDeVentana(ventanaId, fecha, ahora);
@@ -216,12 +253,103 @@ export default function Llamadas({
     setCargando(false);
   }, [fecha, puedeVerTodos, userEmail]);
 
+  const cargarUltimosLista = useCallback(async (cardIds, seq) => {
+    if (!cardIds.length) {
+      setUltimosLista({});
+      return;
+    }
+    const [{ data: comentarios }, { data: recs }] = await Promise.all([
+      supabase
+        .from('comentarios')
+        .select('lead_id, texto, created_at, categoria, llamada, mensaje, correo, origen')
+        .in('lead_id', cardIds)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('recordatorios')
+        .select('lead_id, observacion, llamada, mensaje, correo, created_at')
+        .in('lead_id', cardIds),
+    ]);
+    if (cargaListaSeq.current !== seq) return;
+    const recsPorLead = {};
+    (recs || []).forEach((item) => {
+      if (!recsPorLead[item.lead_id]) recsPorLead[item.lead_id] = [];
+      recsPorLead[item.lead_id].push(item);
+    });
+    const ultimosMap = {};
+    (comentarios || []).forEach((comentario) => {
+      if (!ultimosMap[comentario.lead_id]) {
+        ultimosMap[comentario.lead_id] = enriquecerComentarioConCanal(comentario, recsPorLead[comentario.lead_id] || []);
+      }
+    });
+    setUltimosLista(ultimosMap);
+  }, []);
+
+  const cargarListasVista = useCallback(async () => {
+    const seq = cargaListaSeq.current + 1;
+    cargaListaSeq.current = seq;
+    try {
+      const rows = await cargarListas(supabase, {
+        userEmail,
+        puedeVerTodos,
+        comercial,
+      });
+      if (cargaListaSeq.current !== seq) return;
+      setListas(rows);
+      setErrorLista('');
+      const activa = listaActivaDe(rows, { puedeVerTodos, comercial, userEmail });
+      if (!activa) {
+        setFilasLista([]);
+        setUltimosLista({});
+        return;
+      }
+      const filas = await cargarLeadsDeLista(supabase, activa);
+      if (cargaListaSeq.current !== seq) return;
+      setFilasLista(filas);
+      await cargarUltimosLista(filas.map((fila) => fila.lead_id), seq);
+    } catch (error) {
+      if (cargaListaSeq.current !== seq) return;
+      setListas([]);
+      setFilasLista([]);
+      setUltimosLista({});
+      setErrorLista(mensajeErrorLista(error));
+    }
+  }, [cargarUltimosLista, comercial, puedeVerTodos, userEmail]);
+
+  const refrescarLeadLista = useCallback(async (leadId) => {
+    if (!leadId) return;
+    const seq = cargaListaSeq.current;
+    try {
+      const [{ data: comentarios }, { data: recs }] = await Promise.all([
+        supabase
+          .from('comentarios')
+          .select('lead_id, texto, created_at, categoria, llamada, mensaje, correo, origen')
+          .eq('lead_id', leadId)
+          .order('created_at', { ascending: false })
+          .limit(1),
+        supabase
+          .from('recordatorios')
+          .select('lead_id, observacion, llamada, mensaje, correo, created_at')
+          .eq('lead_id', leadId),
+      ]);
+      if (cargaListaSeq.current !== seq) return;
+      const ultimo = (comentarios || [])[0];
+      if (!ultimo) return;
+      setUltimosLista((prev) => ({
+        ...prev,
+        [leadId]: enriquecerComentarioConCanal(ultimo, recs || []),
+      }));
+    } catch {
+      // El estado de la fila ya se pintó; el seguimiento se pone al día en el próximo refresco.
+    }
+  }, []);
+
   useEffect(() => {
     const id = setTimeout(() => {
       cargarColas({ asegurarNuevos: true });
+      cargarListasVista();
     }, 0);
     return () => clearTimeout(id);
-  }, [cargarColas]);
+  }, [cargarColas, cargarListasVista]);
 
   useEffect(() => {
     if (!ciclo?.revision) return undefined;
@@ -231,6 +359,56 @@ export default function Llamadas({
     return () => clearTimeout(id);
   }, [cargarColas, ciclo?.revision]);
 
+  const cambioLista = ciclo?.listaCambio;
+  if (cambioLista?.n && cambioLista.n !== listaCambioN) {
+    setListaCambioN(cambioLista.n);
+    if (cambioLista.fase === 'optimista') {
+      setRespaldoLista(filasLista);
+      setFilasLista(aplicarCambioLista(filasLista, cambioLista, config?.intentosPorContacto || 2));
+    } else if (cambioLista.fase === 'revertir' && respaldoLista) {
+      setFilasLista(respaldoLista);
+      setRespaldoLista(null);
+    } else if (cambioLista.fase === 'confirmado' && cambioLista.fila?.lead_id) {
+      setFilasLista(aplicarFilaLista(filasLista, cambioLista.fila));
+      setRespaldoLista(null);
+    }
+  }
+
+  useEffect(() => {
+    const cambio = ciclo?.listaCambio;
+    if (cambio?.fase !== 'confirmado' || cambio.n === listaConfirmadoVisto.current) return undefined;
+    listaConfirmadoVisto.current = cambio.n;
+    let vivo = true;
+    const confirmar = async () => {
+      if (!cambio.fila?.lead_id) {
+        const activa = listaActivaDe(listas, { puedeVerTodos, comercial, userEmail });
+        try {
+          const fila = await cargarFilaListaLead(
+            supabase,
+            activa || { id: cambio.listaId, pasada_actual: activa?.pasada_actual },
+            cambio.leadId,
+          );
+          if (vivo && fila) setFilasLista((prev) => aplicarFilaLista(prev, fila));
+        } catch {
+          // El parche local ya está; el respaldo periódico corrige si hace falta.
+        }
+      }
+      if (!vivo) return;
+      refrescarLeadLista(cambio.leadId);
+      if (cambio.fila?.lista_estado === 'terminada') cargarListasVista();
+    };
+    confirmar();
+    return () => { vivo = false; };
+  }, [
+    cargarListasVista,
+    ciclo?.listaCambio,
+    comercial,
+    listas,
+    puedeVerTodos,
+    refrescarLeadLista,
+    userEmail,
+  ]);
+
   useEffect(() => {
     const id = setInterval(() => {
       cargarColas({ silencioso: true });
@@ -238,11 +416,19 @@ export default function Llamadas({
     return () => clearInterval(id);
   }, [cargarColas]);
 
+  useEffect(() => {
+    const id = setInterval(() => {
+      cargarListasVista();
+    }, 20000);
+    return () => clearInterval(id);
+  }, [cargarListasVista]);
+
   const modoHabilitado = cicloAplicaAUsuario(config, userEmail, puedeVerTodos) && puedeEntrarModo(ventanaId, fecha, ahora);
   const cuenta = cuentaJornada(ventanaId, fecha, ahora);
   const estadoFiltro = estadoVentanaVista !== 'abierta' && (estado === 'pendiente' || estado === 'segundo' || estado === 'pendientes')
     ? 'todos'
     : estado;
+  const estadoFiltroLista = estado;
   const ventana = ventanas.find((item) => item.id === ventanaId) || ventanas[0];
   const comercialCola = comercial || (!puedeVerTodos ? userEmail : '');
 
@@ -278,41 +464,151 @@ export default function Llamadas({
     filas.map((fila) => [fila.card_id, etiquetaEstadoFila(fila.estado, config?.estados)]),
   );
   const comercialLabel = comerciales.find((item) => item.email === comercial)?.nombre || 'Todos los comerciales';
-  const estadoLabel = estadoFiltro === 'todos'
-    ? 'Todos los estados'
-    : estadoFiltro === 'pendientes'
-      ? 'Pendientes'
-      : (config?.estados?.[estadoFiltro] || estadoFiltro);
-  const opcionesEstado = [
-    ['todos', 'Todos los estados'],
-    ['llamado', config?.estados?.llamado || 'Ya se llamó'],
-    ['no_llamado', config?.estados?.no_llamado || 'No se llamó'],
-    ['fuera_de_jornada', config?.estados?.fuera_de_jornada || 'Fuera de jornada'],
-    ['contesto', config?.estados?.contesto || 'Contestó'],
-    ['numero_errado', config?.estados?.numero_errado || 'Número errado'],
-    ...(estadoVentanaVista === 'abierta'
-      ? [
-        ['pendientes', 'Pendientes'],
-        ['pendiente', config?.estados?.pendiente || 'Pendiente'],
-        ['segundo', config?.estados?.segundo || 'Falta el segundo intento'],
-      ]
-      : []),
-  ];
 
   const abrirLead = (lead, tab = 'info') => {
     onOpenLead?.(lead, porCard[lead.card_id]?.ciclo, tab);
   };
 
+  const listaActiva = listaActivaDe(listas, { puedeVerTodos, comercial, userEmail });
+  const colaVisible = colaLeadsVisible(colaVista, listaActiva);
+
+  useEffect(() => {
+    if (!listaActiva?.id) return undefined;
+    const canal = supabase
+      .channel(`lista-llamadas-${listaActiva.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'llamadas_lista_lead',
+        filter: `lista_id=eq.${listaActiva.id}`,
+      }, (payload) => {
+        const fila = payload.new;
+        if (!fila?.lead_id) return;
+        setFilasLista((prev) => aplicarFilaLista(prev, fila));
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'llamadas_lista',
+        filter: `id=eq.${listaActiva.id}`,
+      }, (payload) => {
+        if (payload.new?.estado === 'terminada') cargarListasVista();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [cargarListasVista, listaActiva?.id]);
+  const duenoVista = duenoListaVista({ puedeVerTodos, comercial, userEmail });
+  const listaActivaPropia = listas.find((lista) => lista.estado === 'activa' && lista.creado_por === duenoVista) || null;
+  const resumenPersonalizada = resumenLista(filasLista);
+  const modoCicloActivo = Boolean(ciclo?.modo?.activo && ciclo.modo.tipo !== 'lista');
+  const modoListaActivo = Boolean(ciclo?.modo?.activo && ciclo.modo.tipo === 'lista');
+  const modoListaHabilitado = cicloAplicaAUsuario(config, userEmail, puedeVerTodos)
+    && esDiaHabil(hoy)
+    && resumenPersonalizada.faltan > 0;
+  const filasListaVisibles = filasLista.filter((fila) => filaListaVisible(fila, {
+    busqueda,
+    estadoFiltro: estadoFiltroLista,
+    coincideBusqueda,
+  }));
+  const leadsListaVisibles = filasListaVisibles.map((fila) => fila.lead).filter(Boolean);
+  const estadosLista = Object.fromEntries(
+    filasLista.map((fila) => [fila.lead_id, etiquetaEstadoLista(fila.estado)]),
+  );
+  const estadoFiltroVista = colaVisible === 'lista' ? estadoFiltroLista : estadoFiltro;
+  const estadoLabel = estadoFiltroVista === 'todos'
+    ? 'Todos los estados'
+    : estadoFiltroVista === 'pendientes'
+      ? 'Pendientes'
+      : colaVisible === 'lista'
+        ? etiquetaEstadoLista(estadoFiltroVista)
+        : (config?.estados?.[estadoFiltroVista] || estadoFiltroVista);
+  const opcionesEstado = colaVisible === 'lista'
+    ? [
+      ['todos', 'Todos los estados'],
+      ['llamado', 'Ya se llamó'],
+      ['contesto', 'Contestó'],
+      ['numero_errado', 'Número errado'],
+      ['pendientes', 'Pendientes'],
+      ['pendiente', 'Pendiente'],
+      ['segundo', 'Falta el segundo intento'],
+    ]
+    : [
+      ['todos', 'Todos los estados'],
+      ['llamado', config?.estados?.llamado || 'Ya se llamó'],
+      ['no_llamado', config?.estados?.no_llamado || 'No se llamó'],
+      ['fuera_de_jornada', config?.estados?.fuera_de_jornada || 'Fuera de jornada'],
+      ['contesto', config?.estados?.contesto || 'Contestó'],
+      ['numero_errado', config?.estados?.numero_errado || 'Número errado'],
+      ...(estadoVentanaVista === 'abierta'
+        ? [
+          ['pendientes', 'Pendientes'],
+          ['pendiente', config?.estados?.pendiente || 'Pendiente'],
+          ['segundo', config?.estados?.segundo || 'Falta el segundo intento'],
+        ]
+        : []),
+    ];
+
   const abrirModo = () => {
-    if (ciclo?.modo?.activo) {
+    if (modoCicloActivo) {
       ciclo.cancelarModo();
       return;
     }
-    if (!modoHabilitado) return;
+    if (!modoHabilitado || modoListaActivo) return;
     const pendientes = filas.filter(faltaContactar);
     ciclo?.iniciarModo?.(pendientes);
     cargarColas({ silencioso: true });
   };
+
+  const abrirModoLista = () => {
+    if (modoListaActivo) {
+      ciclo.cancelarModo();
+      return;
+    }
+    if (!modoListaHabilitado || modoCicloActivo || !listaActiva) return;
+    const pendientes = colaDeLista(filasLista.filter(faltaContactarLista));
+    ciclo?.iniciarModo?.(pendientes, { tipo: 'lista', listaId: listaActiva.id });
+  };
+
+  const generarListaNueva = async ({ filtros, leads, comercialEmail }) => {
+    await generarLista(supabase, {
+      comercialEmail,
+      filtros,
+      leadIds: leads.map((lead) => lead.card_id),
+    });
+    setModalCrear(false);
+    setColaVista('lista');
+    await cargarListasVista();
+  };
+
+  const volverALlamarLista = async (lista) => {
+    await reactivarLista(supabase, lista.id);
+    setModalHistorial(false);
+    setColaVista('lista');
+    await cargarListasVista();
+  };
+
+  const claseTarjetaCola = (seleccionada) => (
+    `rounded-2xl border p-5 shadow-sm transition-all duration-200 ${
+      seleccionada
+        ? 'border-[#1717AF] bg-[#1717AF]/5 shadow-md shadow-[#1717AF]/10'
+        : 'border-slate-200/60 bg-white/80 hover:border-[#1717AF]/40'
+    }`
+  );
+
+  const botonHistorial = (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        setModalHistorial(true);
+      }}
+      className={`${PILL} ${PILL_IDLE} w-full justify-center`}
+    >
+      Historial de listas
+    </button>
+  );
 
   return (
     <div className="space-y-6">
@@ -427,14 +723,14 @@ export default function Llamadas({
           <FiltroMenu
             icon={<PhoneCall size={16} />}
             label={estadoLabel}
-            activo={estadoFiltro !== 'todos'}
+            activo={estadoFiltroVista !== 'todos'}
             abierto={menu === 'estado'}
             onToggle={(valor) => setMenu(valor ? 'estado' : null)}
           >
             {opcionesEstado.map(([valor, texto]) => (
               <OpcionMenu
                 key={valor}
-                activa={estadoFiltro === valor}
+                activa={estadoFiltroVista === valor}
                 onClick={() => {
                   setEstado(valor);
                   setMenu(null);
@@ -447,36 +743,190 @@ export default function Llamadas({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200/60 bg-white/80 p-5 shadow-sm">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="text-3xl font-bold tabular-nums text-[#02214A]">
-              {ventanaAbierta ? resumen.faltan : resumen.perdidos}
+      {!aviso ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setColaVista('regular')}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setColaVista('regular');
+                }
+              }}
+              className={`${claseTarjetaCola(colaVisible === 'regular')} cursor-pointer`}
+            >
+              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <div className="text-3xl font-bold tabular-nums text-[#02214A]">
+                    {ventanaAbierta ? resumen.faltan : resumen.perdidos}
+                  </div>
+                  <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Seguimiento regular</div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {ventanaAbierta ? 'faltan' : 'no se llamaron'} · {resumen.hechos} de {resumen.total} llamadas de esta ventana
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setColaVista('regular');
+                    abrirModo();
+                  }}
+                  disabled={(!modoHabilitado && !modoCicloActivo) || modoListaActivo}
+                  className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                    (modoHabilitado || modoCicloActivo) && !modoListaActivo
+                      ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
+                      : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {modoCicloActivo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+                </button>
+              </div>
             </div>
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Llamadas</div>
-            <p className="mt-1 text-xs text-slate-400">
-              {ventanaAbierta ? 'faltan' : 'no se llamaron'} · {resumen.hechos} de {resumen.total} llamadas de esta ventana
-            </p>
+
+            {listaActiva ? (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setColaVista('lista');
+                  if (estado === 'no_llamado' || estado === 'fuera_de_jornada') setEstado('pendientes');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setColaVista('lista');
+                    if (estado === 'no_llamado' || estado === 'fuera_de_jornada') setEstado('pendientes');
+                  }
+                }}
+                className={`${claseTarjetaCola(colaVisible === 'lista')} cursor-pointer`}
+              >
+                <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                  <div>
+                    <div className="text-3xl font-bold tabular-nums text-[#02214A]">
+                      {resumenPersonalizada.faltan}
+                    </div>
+                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+                    <p className="mt-1 text-xs text-slate-400">
+                      faltan · {resumenPersonalizada.hechos} de {resumenPersonalizada.total} leads de esta lista
+                    </p>
+                  </div>
+                  <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setColaVista('lista');
+                        abrirModoLista();
+                      }}
+                      disabled={(!modoListaHabilitado && !modoListaActivo) || modoCicloActivo}
+                      className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                        (modoListaHabilitado || modoListaActivo) && !modoCicloActivo
+                          ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
+                          : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {modoListaActivo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+                    </button>
+                    {botonHistorial}
+                  </div>
+                </div>
+              </div>
+            ) : puedeCrearLista({ listaActiva: listaActivaPropia }) ? (
+              <div className="rounded-2xl border border-dashed border-[#1717AF]/30 bg-white/80 p-5 shadow-sm">
+                <div className="flex h-full flex-col justify-between gap-4 md:flex-row md:items-start">
+                  <div>
+                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+                    <p className="mt-2 text-sm text-slate-500">
+                      Arma una cola con los filtros de Gestión. Cada lead se llama dos veces y ahí termina.
+                    </p>
+                  </div>
+                  <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setModalCrear(true)}
+                      className="shrink-0 whitespace-nowrap rounded-xl bg-[#1717AF] px-4 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#02214A]"
+                    >
+                      Crear lista
+                    </button>
+                    {botonHistorial}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200/60 bg-white/80 p-5 shadow-sm">
+                <div className="flex h-full flex-col justify-between gap-4 md:flex-row md:items-start">
+                  <div>
+                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+                    <p className="mt-2 text-sm text-slate-500">Este comercial ya tiene una lista en curso.</p>
+                  </div>
+                  <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
+                    {botonHistorial}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={abrirModo}
-            disabled={!modoHabilitado && !ciclo?.modo?.activo}
-            className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-              modoHabilitado || ciclo?.modo?.activo
-                ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
-                : 'cursor-not-allowed bg-slate-100 text-slate-400'
-            }`}
-          >
-            {ciclo?.modo?.activo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
-          </button>
+      ) : (
+        <div className="rounded-2xl border border-slate-200/60 bg-white/80 p-5 shadow-sm">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <div className="text-3xl font-bold tabular-nums text-[#02214A]">
+                {ventanaAbierta ? resumen.faltan : resumen.perdidos}
+              </div>
+              <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Llamadas</div>
+              <p className="mt-1 text-xs text-slate-400">
+                {ventanaAbierta ? 'faltan' : 'no se llamaron'} · {resumen.hechos} de {resumen.total} llamadas de esta ventana
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={abrirModo}
+              disabled={!modoHabilitado && !ciclo?.modo?.activo}
+              className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                modoHabilitado || ciclo?.modo?.activo
+                  ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
+                  : 'cursor-not-allowed bg-slate-100 text-slate-400'
+              }`}
+            >
+              {ciclo?.modo?.activo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {aviso ? <p className="text-sm text-slate-500">{aviso}</p> : null}
       {errorCarga ? <p className="text-sm text-rose-500">{errorCarga}</p> : null}
+      {errorLista && !aviso ? <p className="text-sm text-rose-500">{errorLista}</p> : null}
 
-      {cargando ? (
+      {colaVisible === 'lista' && listaActiva && !aviso ? (
+        <LeadsTable
+          leads={leadsListaVisibles}
+          etapasFunnel={etapasFunnel}
+          onOpenModal={(lead, tab) => onOpenLead?.(lead, null, tab)}
+          onOpenSeguimiento={(lead) => onOpenLead?.(lead, null, 'historial')}
+          onMarcarNoRevisado={onMarcarNoRevisado}
+          onToggleHot={onToggleHot}
+          onToggleGestionWA={onToggleGestionWA}
+          onMarcarLeidoBulk={onMarcarLeidoBulk}
+          onMarcarNoLeidoBulk={onMarcarNoLeidoBulk}
+          ultimosSeguimientos={ultimosLista}
+          currentPage={0}
+          totalPages={1}
+          totalLeads={leadsListaVisibles.length}
+          showingFrom={leadsListaVisibles.length ? 1 : 0}
+          showingTo={leadsListaVisibles.length}
+          configTags={configTags}
+          coloresFases={coloresFases}
+          onRefreshData={() => cargarListasVista()}
+          tituloTabla="Lista personalizada"
+          mostrarFunnel={false}
+          estadosLlamada={estadosLista}
+          modoAccionesLlamada="llamadas"
+        />
+      ) : cargando ? (
         <div className="rounded-3xl border border-slate-200/60 bg-white/70 py-16 text-center text-sm text-slate-400">
           Cargando leads…
         </div>
@@ -500,12 +950,31 @@ export default function Llamadas({
           configTags={configTags}
           coloresFases={coloresFases}
           onRefreshData={() => cargarColas({ silencioso: true })}
-          tituloTabla="Llamadas"
+          tituloTabla="Seguimiento regular"
           mostrarFunnel={false}
           estadosLlamada={estadosLlamada}
           modoAccionesLlamada="llamadas"
         />
       )}
+
+      <ModalCrearLista
+        abierto={modalCrear}
+        onClose={() => setModalCrear(false)}
+        onGenerar={generarListaNueva}
+        comerciales={comerciales}
+        monthConfigs={monthConfigs}
+        puedeVerTodos={puedeVerTodos}
+        userEmail={userEmail}
+        etapasFunnel={etapasFunnel}
+      />
+      <ModalHistorialListas
+        abierto={modalHistorial}
+        onClose={() => setModalHistorial(false)}
+        listas={listas}
+        listaActiva={listaActivaPropia}
+        errorCarga={errorLista}
+        onVolverALlamar={volverALlamarLista}
+      />
     </div>
   );
 }

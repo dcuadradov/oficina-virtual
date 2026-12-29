@@ -52,13 +52,17 @@ export default function FiltroDia({
   hoy,
   abierto,
   onToggle,
+  limpiarCon,
+  zIndex,
 }) {
   const anchorRef = useRef(null);
   const [calendarMonth, setCalendarMonth] = useState(() => (
     value ? new Date(`${value}T12:00:00`) : new Date()
   ));
   const calendarDays = useMemo(() => diasDelCalendario(calendarMonth), [calendarMonth]);
-  const activo = Boolean(value && hoy && value !== hoy);
+  const activo = limpiarCon === null
+    ? Boolean(value)
+    : Boolean(value && hoy && value !== hoy);
   const siguienteMes = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
   const mesFuturo = siguienteMes > new Date(`${hoy}T12:00:00`);
 
@@ -101,7 +105,7 @@ export default function FiltroDia({
             type="button"
             onClick={(event) => {
               event.stopPropagation();
-              onChange(hoy);
+              onChange(limpiarCon === undefined ? hoy : limpiarCon);
             }}
             className="ml-1 p-0.5 rounded-full hover:bg-white/20"
           >
@@ -111,7 +115,12 @@ export default function FiltroDia({
       </button>
 
       {abierto ? (
-        <FilterPanel anchorRef={anchorRef} width={288} className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 p-4">
+        <FilterPanel
+          anchorRef={anchorRef}
+          width={288}
+          className="filter-dropdown bg-white rounded-2xl shadow-xl border border-slate-200 p-4"
+          style={zIndex ? { zIndex } : undefined}
+        >
           <div className="flex items-center justify-between mb-3">
             <button
               type="button"
