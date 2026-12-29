@@ -47,3 +47,9 @@ test('sin active y sin causa especial, es LNC', () => {
   assert.equal(clasificarResultado({ cause: 'NO_ANSWER' }), 'lnc');
   assert.equal(resultadoCreaLnc('lnc'), true);
 });
+
+test('los textos manuales del widget quedan en el seguimiento', () => {
+  assert.equal(textoDeResultado('no_contesto'), 'Timbró, pero el usuario no contestó');
+  assert.equal(textoDeResultado('buzon'), 'Buzón');
+  assert.equal(textoDeResultado('numero_errado'), 'El número está errado');
+});

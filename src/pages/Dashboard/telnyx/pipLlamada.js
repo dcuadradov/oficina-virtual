@@ -1,7 +1,7 @@
 import { copiarEstilos } from './estilosPip.js';
 
 export const TAMANO_PIP_LLAMADA = { width: 296, height: 131 };
-export const TAMANO_PIP_CLASIFICADO = { width: 352, height: 173 };
+export const TAMANO_PIP_CLASIFICADO = { width: 352, height: 360 };
 
 export function soportaPipDocumento() {
   return typeof window !== 'undefined'
@@ -24,8 +24,8 @@ export function ajustarVentanaPipAlContenido() {
   const height = Math.ceil(caja.height);
   if (width < 1 || height < 1) return;
   if (
-    Math.abs(pipWindow.innerWidth - width) <= 1
-    && Math.abs(pipWindow.innerHeight - height) <= 1
+    width <= pipWindow.innerWidth + 1
+    && height <= pipWindow.innerHeight + 1
   ) {
     return;
   }
@@ -60,7 +60,7 @@ export async function abrirVentanaPip({
   pipWindow.document.documentElement.style.overflow = 'hidden';
   pipWindow.document.body.style.margin = '0';
   pipWindow.document.body.style.height = '100%';
-  pipWindow.document.body.style.overflow = 'auto';
+  pipWindow.document.body.style.overflow = 'hidden';
   pipWindow.document.body.style.background = '#ffffff';
   copiarEstilos(document, pipWindow.document);
 

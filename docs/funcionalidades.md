@@ -70,9 +70,9 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - También se puede abrir la conversación con el lead desde la fila (isotipo verde). En el computador entra directo a WhatsApp Web, sin la página que pregunta si quieres abrir la aplicación. En el celular abre la app de WhatsApp. Si no hay teléfono, el botón no abre nada. Respond.io se queda al lado.
 - Desde la fila se puede llamar al lead. Solo llama quien tiene la credencial de Telnyx en su usuario; si no hay teléfono, el botón no hace nada. Solo puede haber una llamada a la vez.
 - Si el lead está en el ciclo de llamadas, debajo del nombre aparece el tag azul **Llamadas**, al lado del tag que ya tenía.
-- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Ahí se puede silenciar, colgar o volver a la ficha de ese lead. Si el ciclo está encendido, esa tarjeta también deja marcar buzón o número errado, y no se cierra sola al colgar.
+- Mientras dura la llamada, abajo a la derecha queda una tarjeta con el nombre, el teléfono, el estado y la duración. Si el ciclo no aplica a ese usuario, ahí se puede silenciar, colgar o volver a la ficha. Si el ciclo está encendido, la tarjeta deja silenciar, colgar y marcar **Contestó**, **No contestó**, **Buzón** o **Número errado**, y no se cierra sola al colgar.
 - Mientras el teléfono timbra, el comercial oye los pitos. Si la red manda el timbre real, se oye ese; si no, suena el tono de la oficina. El audio no espera a que contesten o entre el buzón.
-- En Chrome de computador, al pulsar **Llamar**, **Iniciar modo llamada**, **Intentar otra vez** o **Reanudar modo llamada**, esa tarjeta sale en una ventanita compacta, del mismo tamaño que abajo a la derecha. No hay botón para expandirla. La ventanita queda encima aunque se cambie de pestaña. **Ver lead** o **Volver** traen la oficina y cierran la ventanita. Si Chrome no puede abrirla, la tarjeta sigue abajo a la derecha.
+- En Chrome de computador, al pulsar **Llamar**, **Iniciar modo llamada**, **Intentar otra vez** o **Reanudar modo llamada**, esa tarjeta sale en una ventanita compacta, del mismo tamaño que abajo a la derecha. No hay botón para expandirla. La ventanita queda encima aunque se cambie de pestaña y muestra la tarjeta completa, también al colgar. En Gestión, **Volver** trae la oficina y cierra la ventanita. Si Chrome no puede abrirla, la tarjeta sigue abajo a la derecha.
 - Se puede indicar si ese lead se gestiona por Respond.io o por el WhatsApp personal del comercial.
 - Se puede activar los recordatorios automáticos desde la fila, cuando la etapa lo permite.
 - Se puede seleccionar varias filas y marcarlas como leídas o no leídas en bloque.
@@ -139,24 +139,26 @@ update public.llamadas_config set activo = true where id = 1;
 
 Mientras está apagado, la pestaña **Llamadas** avisa que el ciclo está apagado y las llamadas de Gestión siguen con la tarjeta de siempre.
 
-- El ciclo se puede limitar a algunas comerciales. Si no hay lista, entra todo el equipo. Si hay lista, solo los leads de esas personas entran a **Usuarios nuevos** y a **Seguimiento regular**, y solo ellas ven las colas. Quien puede ver todos sigue pudiendo mirar esas colas. El resto llama desde Gestión con la tarjeta de siempre. Si un lead del ciclo se reasigna a alguien que no está en esa lista, sale del ciclo.
-- Hay dos colas: **Usuarios nuevos** (los que llegaron hoy) y **Seguimiento regular** (los del ciclo de días anteriores). Al entrar a regulares, la tabla muestra por defecto los **Pendientes**: quien todavía falta llamar, incluido el segundo intento.
-- Cada contacto tiene hasta dos intentos seguidos si el primero no contesta. Si cualquiera de los dos queda como contestó, esa llamada del día queda hecha y el lead sigue en el ciclo.
-- El día se parte en tres jornadas: hasta las 11:30, de 11:30 a 4:30 pm y de 4:31 pm a 11:59 pm. Si se pasa la jornada, esa llamada se pierde.
-- En nuevos se llama desde la fila. En regulares se entra con **Iniciar modo llamada**, en el orden del sistema; la tabla de regulares no deja llamar por fuera de ese orden.
-- En la tabla de nuevos la última columna se llama **Contacto**: deja **Llamar** y, al lado, el isotipo de WhatsApp para abrir la conversación. **Ya intenté** queda en la tarjeta de la llamada, y solo si el lead es de nuevos de hoy.
-- Si la llamada no llega a contestada ni a buzón, el sistema deja solo un seguimiento LNC. En regulares, si los dos intentos seguidos son LNC, se actualiza el primero en vez de crear otro.
-- Si Telnyx marca buzón, la llamada queda en curso y el comercial pulsa **Buzón**. El modo se pausa y después se reanuda. **Contestó** se hace con **Ver lead**.
-- **Número errado** nunca lo pone el sistema solo: lo marca el comercial. El lead sale del ciclo y pasa a la fase de número errado.
+- El ciclo se puede limitar a algunas comerciales. Si no hay lista, entra todo el equipo. Si hay lista, solo los leads de esas personas entran a la cola de **Llamadas**, y solo ellas ven esa cola. Quien puede ver todos sigue pudiendo mirarla. El resto llama desde Gestión con la tarjeta de siempre. Si un lead del ciclo se reasigna a alguien que no está en esa lista, sale del ciclo.
+- Hay una sola cola. Primero van los del Día 0, del que llegó primero al que llegó después; después los del ciclo, por día y fecha de entrada. La tabla muestra por defecto los **Pendientes**: quien todavía falta llamar, incluido el segundo intento.
+- El día de llegada es el Día 0: mañana 3 llamadas, tarde 2 y noche 1. Desde que entra, el lead lleva el tag **Llamadas** y el checkbox del ciclo. Al día siguiente pasa a Día 1.
+- Cada contacto tiene dos intentos. Si cualquiera de los dos queda como contestó, esa llamada de la jornada queda hecha y el lead sigue en el ciclo.
+- El día se parte en tres jornadas: hasta las 11:30, de 11:30 a 4:30 pm y de 4:31 pm a 11:59 pm. Si se pasa la jornada, esa llamada se pierde. Si un lead del Día 0 llegó entre las 8:00 pm y las 11:59 pm, no se llamó esa noche y la jornada ya cerró, el historial muestra **Fuera de jornada**.
+- En **Llamadas** se entra con un solo **Iniciar modo llamada**, en el orden de la cola. La tabla no deja llamar desde la fila. La última columna se llama **Contacto** y deja el isotipo de WhatsApp para abrir la conversación.
+- En la tarjeta, **Colgar** corta la llamada, marca el intento y pausa el modo. Abajo queda **Reanudar modo llamada**. **Cancelar modo llamada** solo se habilita cuando no se está llamando.
+- **Contestó** no cuelga: marca el intento, pausa el modo y abre la ficha en Seguimiento. El lead sigue en el ciclo. Si después se guarda LC. o LA., no se suma otro intento.
+- **No contestó** cuelga, marca el intento, deja `(LNC.) Timbró, pero el usuario no contestó` y sigue solo. **Buzón** hace lo mismo con `(LNC.) Buzón`. En el primer intento se crea el seguimiento; en el segundo se actualiza ese mismo comentario, y queda siempre lo del segundo intento.
+- Si la llamada termina sola, sin que el comercial pulse nada, el sistema clasifica como antes: rechazada, ocupado o LNC, y el ciclo sigue. Si Telnyx dice que el número no existe, avisa para pulsar **Número errado**.
+- **Número errado** nunca lo pone el sistema solo: lo marca el comercial. Cuelga, deja `(LNE.) El número está errado`, el lead sale del ciclo y pasa a la fase de número errado.
+- En Gestión no hay modo llamada. Tras clasificar, **Intentar otra vez** vuelve a llamar al mismo lead una sola vez. Si se cierra la tarjeta y se vuelve a abrir, otra vez hay dos intentos.
 - Un lead puede entrar al ciclo aunque ya esté en una fase de cierre. Contestó, WhatsApp y el cambio de fase ya no lo sacan solos.
 - Si el lead está en el ciclo, al crear un seguimiento o un recordatorio aparece **Seguir en el ciclo de llamadas**, marcado. Si se deja marcado, el lead sigue. Si se desmarca y se guarda, sale del ciclo y no vuelve a entrar. El checkbox solo se ve mientras el lead está dentro.
-- El lead también sale si cumplió el día 15 o si se reasigna a alguien que no está en la lista de comerciales del ciclo.
+- El lead también sale si cumplió el día 15, si el número está errado o si se reasigna a alguien que no está en la lista de comerciales del ciclo.
 - Se llama de lunes a sábado. El domingo no hay llamadas: si un día del ciclo cae domingo, se corre al lunes, sin juntar las llamadas de dos días. Un festivo sí es día de llamada.
-- A las 00:01 de Colombia el motor arma el día: cierra lo que no se llamó ayer, avanza el ciclo y mete hasta el cupo (hoy 17) a seguimiento regular.
+- A las 00:01 de Colombia el motor arma el día: cierra lo que no se llamó ayer, avanza el ciclo y, por cada comercial, mete hasta el cupo (hoy 17) a seguimiento regular. Primero entran los del Día 0 anterior; si falta cupo, se completa con Gestionando de ese comercial. Los nuevos de hoy van aparte y no gastan ese cupo.
 - Solo quien puede ver todos los leads elige comercial en Llamadas. La tabla se actualiza sola cuando alguien sale de la cola.
-- En la tarjeta, si una fila de botones queda con uno solo, ese botón ocupa todo el ancho.
 
-Las reglas del ciclo (ventanas, cadencia, cupo, días de llamada, fases de relleno y la lista de comerciales) viven en tablas de configuración, no en el código. El relleno de seguimiento regular sigue tomando solo leads en Gestionando.
+Las reglas del ciclo (ventanas, cadencia, cupo, días de llamada, fases de relleno y la lista de comerciales) viven en tablas de configuración, no en el código. El cupo es por comercial. El relleno de seguimiento regular sigue tomando solo leads en Gestionando.
 
 ---
 

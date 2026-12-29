@@ -46,7 +46,7 @@ export async function crearSeguimientoLlamada({
   sigla,
   resultado,
   comentarioIdPrevio = null,
-  unificarLnc = false,
+  unificarComentario = false,
 }) {
   if (!lead?.card_id) throw new Error('Falta el lead');
   const quien = autor();
@@ -62,7 +62,7 @@ export async function crearSeguimientoLlamada({
     ...camposCanal(sigla, null, null),
   };
 
-  if (unificarLnc && comentarioIdPrevio && sigla === 'LNC.') {
+  if (unificarComentario && comentarioIdPrevio) {
     const { data, error } = await supabase
       .from('comentarios')
       .update({

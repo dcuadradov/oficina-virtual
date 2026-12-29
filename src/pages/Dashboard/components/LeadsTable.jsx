@@ -600,8 +600,7 @@ const LeadsTable = ({
   llamadaDeshabilitada = false,
   modoAccionesLlamada = null,
 }) => {
-  const tablaLlamadas = modoAccionesLlamada === 'nuevos' || modoAccionesLlamada === 'regular';
-  const mostrarColumnaAcciones = modoAccionesLlamada !== 'regular';
+  const tablaLlamadas = modoAccionesLlamada === 'llamadas';
   // Extraer etapas y grupos del prop
   const { etapas: todasLasEtapas = [], grupos: todosLosGrupos = [] } = etapasFunnel;
   
@@ -1001,7 +1000,6 @@ const LeadsTable = ({
               {estadosLlamada ? (
                 <th className="text-left py-4 px-4 font-medium text-slate-400 text-xs uppercase tracking-wider whitespace-nowrap">Llamada</th>
               ) : null}
-              {mostrarColumnaAcciones ? (
               <th className="text-right py-4 px-6 font-medium text-slate-400 text-xs uppercase tracking-wider">
                 {tablaLlamadas ? (
                   <span>Contacto</span>
@@ -1107,7 +1105,6 @@ const LeadsTable = ({
                 </div>
                 )}
               </th>
-              ) : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
@@ -1298,26 +1295,14 @@ const LeadsTable = ({
                   ) : null}
 
                   {/* Acciones */}
-                  {mostrarColumnaAcciones ? (
                   <td className="py-4 px-6" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
                       {tablaLlamadas ? (
-                      <>
-                        <LlamarButton
-                          telefono={lead.telefono}
-                          nombre={lead.nombre}
-                          cardId={lead.card_id}
-                          size={18}
-                          className="p-2.5 rounded-xl transition-all duration-200"
-                          disabled={llamadaDeshabilitada}
-                          titleDisabled="Esta jornada no está abierta"
-                        />
                         <WhatsAppWebButton
                           telefono={lead.telefono}
                           size={18}
                           className="p-2.5 rounded-xl transition-all duration-200"
                         />
-                      </>
                       ) : (
                       <>
                       {/* WhatsApp con contador de ventana 24h */}
@@ -1436,7 +1421,6 @@ const LeadsTable = ({
                       )}
                     </div>
                   </td>
-                  ) : null}
                 </tr>
               );
             })}

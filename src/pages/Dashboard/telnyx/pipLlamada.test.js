@@ -82,7 +82,7 @@ test('la ventanita normal abre del tamaño de la tarjeta compacta', async () => 
   assert.equal(TAMANO_PIP_LLAMADA.height, 131);
 });
 
-test('la ventanita del ciclo abre del tamaño de la tarjeta con Buzón', async () => {
+test('la ventanita del ciclo abre del tamaño de la tarjeta completa', async () => {
   const { pedidos } = instalarPip({
     innerWidth: TAMANO_PIP_CLASIFICADO.width,
     innerHeight: TAMANO_PIP_CLASIFICADO.height,
@@ -91,7 +91,7 @@ test('la ventanita del ciclo abre del tamaño de la tarjeta con Buzón', async (
   await abrirVentanaPip(TAMANO_PIP_CLASIFICADO);
 
   assert.equal(pedidos[0].width, 352);
-  assert.equal(pedidos[0].height, 173);
+  assert.equal(pedidos[0].height, 360);
   assert.equal(pedidos[0].disallowReturnToOpener, true);
 });
 
@@ -120,4 +120,31 @@ test('si la tarjeta crece, la ventanita se ajusta a ese alto', () => {
   ajustarVentanaPipAlContenido();
 
   assert.deepEqual(pipWindow.resized, { width: 352, height: 245 });
+});
+
+test('si la tarjeta cabe, la ventanita no se achica', () => {
+  const card = {
+    getBoundingClientRect() {
+      return { width: 352, height: 233 };
+    },
+  };
+  const { pipWindow } = instalarPip({
+    innerWidth: 352,
+    innerHeight: 360,
+    card,
+  });
+  window.documentPictureInPicture.window = pipWindow;
+  pipWindow.document.createElement = () => ({
+    id: '',
+    style: {},
+    firstElementChild: card,
+  });
+  const raiz = pipWindow.document.createElement();
+  raiz.firstElementChild = card;
+  pipWindow.document.body.appendChild(raiz);
+  pipWindow.document.getElementById = () => raiz;
+
+  ajustarVentanaPipAlContenido();
+
+  assert.equal(pipWindow.resized, undefined);
 });
