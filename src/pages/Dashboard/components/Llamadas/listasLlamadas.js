@@ -1,6 +1,6 @@
 import { etiquetaMes } from '../Informe/informeFiltros.js';
 
-export const FILTROS_LISTA_VACIOS = {
+const FILTROS_LISTA_VACIOS = {
   busqueda: '',
   comercial: '',
   dateFilterField: 'created_at',
@@ -20,14 +20,20 @@ export const FILTROS_LISTA_VACIOS = {
   soloSinSeguimiento: false,
 };
 
-export function filtrosListaVacios() {
+export function filtrosListaVacios(comercial = '') {
   return {
     ...FILTROS_LISTA_VACIOS,
+    comercial: comercial || '',
     etapas: [],
     tags: [],
     fuentes: [],
     paises: [],
   };
+}
+
+export function comercialDeLista({ puedeVerTodos = false, comercial = '', userEmail = '' } = {}) {
+  if (puedeVerTodos) return String(comercial || '').trim();
+  return String(userEmail || '').trim();
 }
 
 export function leadTieneTelefono(lead) {
@@ -180,6 +186,26 @@ export function etiquetaEstadoLista(estado) {
   return 'Pendiente';
 }
 
+export const NOMBRE_LISTA_MAX = 80;
+
+export function nombreListaLimpio(nombre) {
+  return String(nombre || '').trim().replace(/\s+/g, ' ');
+}
+
+export function nombreListaValido(nombre) {
+  const limpio = nombreListaLimpio(nombre);
+  return limpio.length > 0 && limpio.length <= NOMBRE_LISTA_MAX;
+}
+
+export function tituloLista(lista) {
+  return nombreListaLimpio(lista?.nombre) || 'Lista sin nombre';
+}
+
+export function etiquetaUsosLista(pasadaActual) {
+  const veces = Number(pasadaActual) > 0 ? Number(pasadaActual) : 1;
+  return veces === 1 ? 'Usada 1 vez' : `Usada ${veces} veces`;
+}
+
 export function resumenFiltrosLista(filtros = {}) {
   const partes = [];
   if (filtros.busqueda) partes.push(`Búsqueda: ${filtros.busqueda}`);
@@ -206,5 +232,5 @@ export function resumenFiltrosLista(filtros = {}) {
   if (filtros.filtroGestionWA === 'respond') partes.push('Gestión WA Respond');
   if (filtros.filtroGestionWA === 'personal') partes.push('WA Business del comercial');
   if (filtros.soloSinSeguimiento) partes.push('Sin seguimiento');
-  return partes.length ? partes.join(' · ') : 'Todos los leads con teléfono fuera del ciclo';
+  return partes.length ? partes.join(' · ') : 'Leads de este comercial con teléfono fuera del ciclo';
 }

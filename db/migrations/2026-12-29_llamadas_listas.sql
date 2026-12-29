@@ -2,6 +2,7 @@
 -- Pegar en el SQL editor de staging y, después, en prod.
 -- No toca el ciclo: las listas registran sus propios intentos.
 -- Quien sigue en el ciclo no entra a una lista personalizada.
+-- Cada lista tiene nombre y queda de un comercial.
 
 begin;
 
@@ -14,10 +15,14 @@ create table if not exists public.llamadas_lista (
     check (estado in ('activa', 'terminada')),
   pasada_actual integer not null default 1,
   cantidad integer not null default 0,
+  nombre text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   terminada_at timestamptz
 );
+
+alter table public.llamadas_lista
+  add column if not exists nombre text;
 
 create unique index if not exists llamadas_lista_activa_por_dueno
   on public.llamadas_lista (creado_por)
@@ -117,10 +122,14 @@ begin
 end;
 $$;
 
-create or replace function public.fn_llamadas_lista_generar(
+drop function if exists public.fn_llamadas_lista_generar(text, jsonb, text[]);
+drop function if exists public.fn_llamadas_lista_generar(text, jsonb, text[], text);
+
+create function public.fn_llamadas_lista_generar(
   p_comercial_email text,
   p_filtros jsonb,
-  p_lead_ids text[]
+  p_lead_ids text[],
+  p_nombre text
 )
 returns bigint
 language plpgsql
@@ -136,9 +145,19 @@ declare
   v_lead_id text;
   v_orden integer := 0;
   v_tel text;
+  v_lead_comercial text;
+  v_nombre text := btrim(regexp_replace(coalesce(p_nombre, ''), '\s+', ' ', 'g'));
 begin
   if v_email is null then
     raise exception 'No autorizado';
+  end if;
+
+  if v_nombre = '' then
+    raise exception 'La lista necesita un nombre';
+  end if;
+
+  if char_length(v_nombre) > 80 then
+    raise exception 'El nombre de la lista es demasiado largo';
   end if;
 
   if p_lead_ids is null or array_length(p_lead_ids, 1) is null then
@@ -150,9 +169,13 @@ begin
   from public.usuarios u
   where u.email = v_email;
 
-  v_dueno := v_email;
-  if v_puede_todos and nullif(p_comercial_email, '') is not null then
-    v_dueno := p_comercial_email;
+  if v_puede_todos then
+    v_dueno := nullif(btrim(coalesce(p_comercial_email, '')), '');
+    if v_dueno is null then
+      raise exception 'Elige el comercial de la lista';
+    end if;
+  else
+    v_dueno := v_email;
   end if;
 
   if exists (
@@ -162,8 +185,8 @@ begin
     raise exception 'Ya hay una lista personalizada en curso';
   end if;
 
-  insert into public.llamadas_lista (creado_por, comercial_email, filtros, estado, pasada_actual)
-  values (v_dueno, nullif(p_comercial_email, ''), coalesce(p_filtros, '{}'::jsonb), 'activa', 1)
+  insert into public.llamadas_lista (creado_por, comercial_email, filtros, estado, pasada_actual, nombre)
+  values (v_dueno, v_dueno, coalesce(p_filtros, '{}'::jsonb), 'activa', 1, v_nombre)
   returning id into v_lista_id;
 
   insert into public.llamadas_lista_pasada (lista_id, numero, estado)
@@ -175,8 +198,16 @@ begin
       raise exception 'No autorizado';
     end if;
 
-    select telefono into v_tel from public.leads where card_id = v_lead_id;
+    select telefono, comercial_email
+      into v_tel, v_lead_comercial
+    from public.leads
+    where card_id = v_lead_id;
+
     if v_tel is null or btrim(v_tel) = '' then
+      continue;
+    end if;
+
+    if v_lead_comercial is distinct from v_dueno then
       continue;
     end if;
 
@@ -422,7 +453,7 @@ grant select on public.llamadas_lista_pasada to authenticated;
 grant select on public.llamadas_lista_lead to authenticated;
 
 grant execute on function public.fn_llamadas_lista_puede_ver(bigint) to authenticated;
-grant execute on function public.fn_llamadas_lista_generar(text, jsonb, text[]) to authenticated;
+grant execute on function public.fn_llamadas_lista_generar(text, jsonb, text[], text) to authenticated;
 grant execute on function public.fn_llamadas_lista_registrar_intento(bigint, text, text, text) to authenticated;
 grant execute on function public.fn_llamadas_lista_reactivar(bigint) to authenticated;
 grant execute on function public.fn_llamadas_lista_cerrar_si_completa(bigint) to authenticated;

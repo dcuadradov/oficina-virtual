@@ -43,9 +43,11 @@ import {
   etiquetaEstadoLista,
   faltaContactarLista,
   filaListaVisible,
+  etiquetaUsosLista,
   listaActivaDe,
   puedeCrearLista,
   resumenLista,
+  tituloLista,
 } from './listasLlamadas';
 
 const PILL = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border';
@@ -580,13 +582,15 @@ export default function Llamadas({
     ciclo?.iniciarModo?.(pendientes, { tipo: 'lista', listaId: listaActiva.id });
   };
 
-  const generarListaNueva = async ({ filtros, leads, comercialEmail }) => {
+  const generarListaNueva = async ({ filtros, leads, comercialEmail, nombre }) => {
     await generarLista(supabase, {
       comercialEmail,
       filtros,
       leadIds: leads.map((lead) => lead.card_id),
+      nombre,
     });
     setModalCrear(false);
+    if (puedeVerTodos && comercialEmail) setComercial(comercialEmail);
     setColaVista('lista');
     await cargarListasVista();
   };
@@ -818,8 +822,10 @@ export default function Llamadas({
                       {resumenPersonalizada.faltan}
                     </div>
                     <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+                    <p className="mt-1 truncate text-sm font-medium text-[#02214A]">{tituloLista(listaActiva)}</p>
                     <p className="mt-1 text-xs text-slate-400">
                       faltan · {resumenPersonalizada.hechos} de {resumenPersonalizada.total} leads de esta lista
+                      {` · ${etiquetaUsosLista(listaActiva.pasada_actual)}`}
                     </p>
                   </div>
                   <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
@@ -970,10 +976,11 @@ export default function Llamadas({
         abierto={modalCrear}
         onClose={() => setModalCrear(false)}
         onGenerar={generarListaNueva}
-        comerciales={comerciales}
+        comerciales={comerciales.filter((item) => comercialEnListaCiclo(config, item.email))}
         monthConfigs={monthConfigs}
         puedeVerTodos={puedeVerTodos}
         userEmail={userEmail}
+        comercialInicial={comercial}
         etapasFunnel={etapasFunnel}
       />
       <ModalHistorialListas

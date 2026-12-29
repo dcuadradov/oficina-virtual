@@ -65,7 +65,8 @@ export async function buscarLeadsParaLista(supabase, {
   puedeVerTodos = false,
   monthConfigs = {},
 } = {}) {
-  const comercial = filtros?.comercial || '';
+  const comercial = puedeVerTodos ? (filtros?.comercial || '') : (userEmail || '');
+  if (!comercial) return [];
   const { fechaInicio, fechaFin, rangos } = parseInformeDates({
     selectedDia: filtros?.selectedDia || null,
     selectedPeriodo: filtros?.selectedPeriodo || null,
@@ -93,8 +94,7 @@ export async function buscarLeadsParaLista(supabase, {
       .select(selectCols)
       .or('etapa_funnel.neq.No mostrar,etapa_funnel.is.null');
 
-    if (puedeVerTodos && comercial) q = q.eq('comercial_email', comercial);
-    else if (!puedeVerTodos && userEmail) q = q.eq('comercial_email', userEmail);
+    q = q.eq('comercial_email', comercial);
 
     q = aplicarPlanFechaAQuery(q, plan, { matriculaIds, rama });
     if (filtros?.etapas?.length) q = q.in('etapa_funnel', filtros.etapas);

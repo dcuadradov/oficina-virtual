@@ -21,7 +21,13 @@ import { etiquetaMes } from '../Informe/informeFiltros';
 import FilterPanel from '../FilterPanel';
 import FiltroDia from '../FiltroDia';
 import { buscarLeadsParaLista, cargarCatalogosLista } from './consultaLeadsLista';
-import { filtrosListaVacios } from './listasLlamadas';
+import {
+  comercialDeLista,
+  filtrosListaVacios,
+  NOMBRE_LISTA_MAX,
+  nombreListaLimpio,
+  nombreListaValido,
+} from './listasLlamadas';
 import { mensajeErrorLista } from './listasApi';
 
 const PILL = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border';
@@ -172,9 +178,11 @@ export default function ModalCrearLista({
   monthConfigs = {},
   puedeVerTodos = false,
   userEmail,
+  comercialInicial = '',
   etapasFunnel = { etapas: [] },
 }) {
-  const [filtros, setFiltros] = useState(filtrosListaVacios);
+  const [filtros, setFiltros] = useState(() => filtrosListaVacios(comercialInicial));
+  const [nombre, setNombre] = useState('');
   const [menu, setMenu] = useState(null);
   const [busquedas, setBusquedas] = useState({});
   const [catalogos, setCatalogos] = useState({ categorias: [], tags: [], fuentes: [], paises: [], referidos: [] });
@@ -188,13 +196,14 @@ export default function ModalCrearLista({
 
   useEffect(() => {
     if (!abierto) return undefined;
-    setFiltros(filtrosListaVacios());
+    setFiltros(filtrosListaVacios(puedeVerTodos ? comercialInicial : userEmail));
+    setNombre('');
     setMenu(null);
     setBusquedas({});
     setError('');
     cargarCatalogosLista(supabase).then(setCatalogos).catch(() => {});
     return undefined;
-  }, [abierto]);
+  }, [abierto, comercialInicial, puedeVerTodos, userEmail]);
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -228,29 +237,43 @@ export default function ModalCrearLista({
     });
   };
 
-  const comercialLabel = comerciales.find((item) => item.email === filtros.comercial)?.nombre || 'Todos los comerciales';
+  const comercialLista = comercialDeLista({
+    puedeVerTodos,
+    comercial: filtros.comercial,
+    userEmail,
+  });
+  const comercialLabel = comerciales.find((item) => item.email === comercialLista)?.nombre
+    || comercialLista
+    || 'Elige el comercial';
   const etapas = etapasFunnel?.etapas || [];
   const categoriasFiltradas = useMemo(
     () => filtrarCategoriasSeguimiento(catalogos.categorias, busquedas.categoria || ''),
     [catalogos.categorias, busquedas.categoria],
   );
   const setBusquedaMenu = (campo, valor) => setBusquedas((prev) => ({ ...prev, [campo]: valor }));
-  const abrirMenu = (nombre, valor) => {
-    setMenu(valor ? nombre : null);
-    if (!valor) setBusquedas((prev) => ({ ...prev, [nombre]: '' }));
+  const abrirMenu = (menuNombre, valor) => {
+    setMenu(valor ? menuNombre : null);
+    if (!valor) setBusquedas((prev) => ({ ...prev, [menuNombre]: '' }));
   };
 
   if (!abierto) return null;
 
+  const puedeGenerar = Boolean(comercialLista)
+    && leads.length > 0
+    && !cargando
+    && !generando
+    && nombreListaValido(nombre);
+
   const generar = async () => {
-    if (!leads.length || generando) return;
+    if (!puedeGenerar) return;
     setGenerando(true);
     setError('');
     try {
       await onGenerar?.({
         filtros,
         leads,
-        comercialEmail: filtros.comercial || (!puedeVerTodos ? userEmail : ''),
+        nombre: nombreListaLimpio(nombre),
+        comercialEmail: comercialLista,
       });
     } catch (err) {
       setError(mensajeErrorLista(err));
@@ -269,7 +292,7 @@ export default function ModalCrearLista({
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-slate-800">Crear lista</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Elige los filtros. El conteo se actualiza al momento y deja fuera a quien ya está en el ciclo.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Ponle un nombre, elige el comercial y los filtros. Solo entran leads de esa persona, con teléfono y fuera del ciclo.</p>
           </div>
           <button
             type="button"
@@ -281,6 +304,22 @@ export default function ModalCrearLista({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500">Nombre de la lista</span>
+            <input
+              type="text"
+              value={nombre}
+              onChange={(event) => setNombre(event.target.value)}
+              maxLength={NOMBRE_LISTA_MAX}
+              placeholder="Ej. Rezagados enero"
+              className={`w-full rounded-xl border px-3 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#1717AF]/20 ${
+                nombreListaValido(nombre)
+                  ? 'border-[#1717AF] bg-[#1717AF]/5 text-slate-700'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+              }`}
+            />
+          </label>
+
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -306,15 +345,11 @@ export default function ModalCrearLista({
                 activo={Boolean(filtros.comercial)}
                 abierto={menu === 'comercial'}
                 onToggle={(valor) => abrirMenu('comercial', valor)}
-                onClear={() => setCampo('comercial', '')}
                 busqueda={busquedas.comercial || ''}
                 onBusqueda={(valor) => setBusquedaMenu('comercial', valor)}
                 placeholderBusqueda="Buscar comercial..."
                 ancho={280}
               >
-                <OpcionMenu activa={!filtros.comercial} onClick={() => { setCampo('comercial', ''); setMenu(null); }}>
-                  Todos los comerciales
-                </OpcionMenu>
                 {comerciales.filter((item) => coincideTexto(item.nombre || item.email, busquedas.comercial)).map((item) => (
                   <OpcionMenu
                     key={item.email}
@@ -564,7 +599,9 @@ export default function ModalCrearLista({
               {cargando ? '…' : leads.length}
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              leads con teléfono, fuera del ciclo, que entrarían a esta lista
+              {comercialLista
+                ? 'leads de este comercial, con teléfono y fuera del ciclo, que entrarían a esta lista'
+                : 'elige el comercial para ver cuántos leads entrarían a esta lista'}
             </p>
           </div>
 
@@ -582,9 +619,9 @@ export default function ModalCrearLista({
           <button
             type="button"
             onClick={generar}
-            disabled={!leads.length || cargando || generando}
+            disabled={!puedeGenerar}
             className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-              leads.length && !cargando && !generando
+              puedeGenerar
                 ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                 : 'cursor-not-allowed bg-slate-100 text-slate-400'
             }`}
