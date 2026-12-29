@@ -16,6 +16,7 @@ import {
   colaLeadsVisible,
   puedeCrearLista,
   puedeVolverALlamar,
+  puedeCaducarLista,
   resumenFiltrosLista,
   resumenLista,
   filtrosListaVacios,
@@ -72,6 +73,9 @@ test('Crear lista vuelve cuando no hay lista activa, y Volver a llamar espera a 
   assert.equal(puedeVolverALlamar({ lista: { estado: 'terminada' }, listaActiva: null }), true);
   assert.equal(puedeVolverALlamar({ lista: { estado: 'terminada' }, listaActiva: { id: 2 } }), false);
   assert.equal(puedeVolverALlamar({ lista: { estado: 'activa' }, listaActiva: null }), false);
+  assert.equal(puedeCaducarLista({ lista: { estado: 'activa' } }), true);
+  assert.equal(puedeCaducarLista({ lista: { estado: 'activa' }, modoListaActivo: true }), false);
+  assert.equal(puedeCaducarLista({ lista: { estado: 'terminada' } }), false);
 });
 
 test('el modo de la lista retoma en el segundo intento si ya hubo uno', () => {

@@ -27,6 +27,7 @@ import {
 import ModalCrearLista from './ModalCrearLista';
 import ModalHistorialListas from './ModalHistorialListas';
 import {
+  caducarLista,
   cargarFilaListaLead,
   cargarLeadsDeLista,
   cargarListas,
@@ -45,6 +46,7 @@ import {
   filaListaVisible,
   etiquetaUsosLista,
   listaActivaDe,
+  puedeCaducarLista,
   puedeCrearLista,
   resumenLista,
   tituloLista,
@@ -602,6 +604,21 @@ export default function Llamadas({
     await cargarListasVista();
   };
 
+  const caducarListaActiva = async (lista) => {
+    if (!puedeCaducarLista({ lista, modoListaActivo })) return;
+    const ok = window.confirm(`¿Caducar “${tituloLista(lista)}”? Queda en el historial y puedes crear otra. Si la vuelves a llamar, empieza de cero.`);
+    if (!ok) return;
+    try {
+      await caducarLista(supabase, lista.id);
+      setModalHistorial(false);
+      setColaVista('regular');
+      await cargarListasVista();
+    } catch (error) {
+      setErrorLista(mensajeErrorLista(error));
+      throw error;
+    }
+  };
+
   const claseTarjetaCola = (seleccionada) => (
     `rounded-2xl border p-5 shadow-sm transition-all duration-200 ${
       seleccionada
@@ -845,6 +862,17 @@ export default function Llamadas({
                     >
                       {modoListaActivo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        caducarListaActiva(listaActiva).catch(() => {});
+                      }}
+                      disabled={!puedeCaducarLista({ lista: listaActiva, modoListaActivo })}
+                      className={`${PILL} ${puedeCaducarLista({ lista: listaActiva, modoListaActivo }) ? PILL_IDLE : 'cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200'} w-full justify-center`}
+                    >
+                      Caducar lista
+                    </button>
                     {botonHistorial}
                   </div>
                 </div>
@@ -989,7 +1017,9 @@ export default function Llamadas({
         listas={listas}
         listaActiva={listaActivaPropia}
         errorCarga={errorLista}
+        modoListaActivo={modoListaActivo}
         onVolverALlamar={volverALlamarLista}
+        onCaducar={caducarListaActiva}
       />
     </div>
   );

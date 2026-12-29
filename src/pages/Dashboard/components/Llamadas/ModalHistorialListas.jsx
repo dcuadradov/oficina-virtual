@@ -6,6 +6,7 @@ import { cargarLeadsDeLista, mensajeErrorLista } from './listasApi';
 import {
   etiquetaEstadoLista,
   etiquetaUsosLista,
+  puedeCaducarLista,
   puedeVolverALlamar,
   resumenFiltrosLista,
   tituloLista,
@@ -27,19 +28,23 @@ export default function ModalHistorialListas({
   listas = [],
   listaActiva = null,
   errorCarga = '',
+  modoListaActivo = false,
   onVolverALlamar,
+  onCaducar,
 }) {
   const [elegida, setElegida] = useState(null);
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [reactivando, setReactivando] = useState(false);
+  const [caducando, setCaducando] = useState(false);
 
   useEffect(() => {
     if (!abierto) {
       setElegida(null);
       setFilas([]);
       setError('');
+      setCaducando(false);
       return;
     }
     setElegida((prev) => prev || listaActiva || listas[0] || null);
@@ -81,6 +86,19 @@ export default function ModalHistorialListas({
     }
   };
 
+  const caducar = async () => {
+    if (!elegida || caducando) return;
+    setCaducando(true);
+    setError('');
+    try {
+      await onCaducar?.(elegida);
+    } catch (err) {
+      setError(mensajeErrorLista(err));
+    } finally {
+      setCaducando(false);
+    }
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
@@ -91,7 +109,7 @@ export default function ModalHistorialListas({
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-slate-800">Historial de listas</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Consulta una lista o vuelve a llamarla.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Consulta una lista, cadúcala si está en curso o vuelve a llamarla desde cero.</p>
           </div>
           <button
             type="button"
@@ -170,18 +188,33 @@ export default function ModalHistorialListas({
 
             {elegida ? (
               <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-5 py-4">
-                <button
-                  type="button"
-                  onClick={volver}
-                  disabled={!puedeVolverALlamar({ lista: elegida, listaActiva }) || reactivando}
-                  className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                    puedeVolverALlamar({ lista: elegida, listaActiva }) && !reactivando
-                      ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
-                      : 'cursor-not-allowed bg-slate-100 text-slate-400'
-                  }`}
-                >
-                  {reactivando ? 'Preparando…' : 'Volver a llamar'}
-                </button>
+                {elegida.estado === 'activa' ? (
+                  <button
+                    type="button"
+                    onClick={caducar}
+                    disabled={!puedeCaducarLista({ lista: elegida, modoListaActivo }) || caducando}
+                    className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                      puedeCaducarLista({ lista: elegida, modoListaActivo }) && !caducando
+                        ? 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                        : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    {caducando ? 'Caducando…' : 'Caducar lista'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={volver}
+                    disabled={!puedeVolverALlamar({ lista: elegida, listaActiva }) || reactivando}
+                    className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                      puedeVolverALlamar({ lista: elegida, listaActiva }) && !reactivando
+                        ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
+                        : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    {reactivando ? 'Preparando…' : 'Volver a llamar'}
+                  </button>
+                )}
               </div>
             ) : null}
           </div>
