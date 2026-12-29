@@ -75,7 +75,7 @@ export async function crearSeguimientoLlamada({
       .select()
       .single();
     if (error) throw error;
-    await avisarRespond(data, lead);
+    avisarRespond(data, lead);
     return data;
   }
 
@@ -85,6 +85,6 @@ export async function crearSeguimientoLlamada({
     .select()
     .single();
   if (error) throw error;
-  await avisarRespond(data, lead);
+  avisarRespond(data, lead);
   return data;
 }

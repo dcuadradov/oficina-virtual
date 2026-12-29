@@ -2,8 +2,8 @@ export function llamadaSigueEnCurso(status) {
   return status === 'conectando' || status === 'marcando' || status === 'sonando' || status === 'activa';
 }
 
-export function puedeCancelarModo({ modoActivo = false, status } = {}) {
-  return Boolean(modoActivo) && !llamadaSigueEnCurso(status);
+export function puedeCancelarModo({ modoActivo = false } = {}) {
+  return Boolean(modoActivo);
 }
 
 export function puedeReanudarModo({ modoActivo = false, pausado = false, status } = {}) {
@@ -26,6 +26,17 @@ export function puedeIntentarOtraVez({
 
 export function debeUnificarSeguimiento({ intento = 1, comentarioId = null } = {}) {
   return Number(intento) >= 2 && Boolean(comentarioId);
+}
+
+export function intentoAlRetomar(fila, maxIntentos = 2) {
+  const hechos = Number(fila?.contacto?.intentos || 0);
+  if (hechos <= 0 && fila?.estado !== 'segundo') return 1;
+  return Math.min(Math.max(hechos, 1) + 1, maxIntentos);
+}
+
+export function comentarioAlRetomar(fila) {
+  if (Number(fila?.contacto?.intentos || 0) < 1 && fila?.estado !== 'segundo') return null;
+  return fila?.contacto?.comentario_id || null;
 }
 
 export function clasificacionCerrada({ resultado = null, alertaInexistente = false } = {}) {

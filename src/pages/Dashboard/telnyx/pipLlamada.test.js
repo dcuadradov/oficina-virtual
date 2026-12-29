@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   abrirVentanaPip,
-  ajustarVentanaPipAlContenido,
   TAMANO_PIP_CLASIFICADO,
   TAMANO_PIP_LLAMADA,
 } from './pipLlamada.js';
 
-function instalarPip({ innerWidth = 296, innerHeight = 131, card } = {}) {
+function instalarPip({ innerWidth = 296, innerHeight = 131 } = {}) {
   const pedidos = [];
   let raiz = null;
   const pipWindow = {
@@ -27,7 +26,7 @@ function instalarPip({ innerWidth = 296, innerHeight = 131, card } = {}) {
       },
       head: { appendChild() {} },
       createElement() {
-        return { id: '', style: {}, firstElementChild: card || null };
+        return { id: '', style: {} };
       },
       getElementById() {
         return raiz;
@@ -82,69 +81,18 @@ test('la ventanita normal abre del tamaño de la tarjeta compacta', async () => 
   assert.equal(TAMANO_PIP_LLAMADA.height, 131);
 });
 
-test('la ventanita del ciclo abre del tamaño de la tarjeta completa', async () => {
-  const { pedidos } = instalarPip({
+test('la ventanita del ciclo abre de un tamaño fijo', async () => {
+  const { pedidos, pipWindow } = instalarPip({
     innerWidth: TAMANO_PIP_CLASIFICADO.width,
     innerHeight: TAMANO_PIP_CLASIFICADO.height,
   });
 
-  await abrirVentanaPip(TAMANO_PIP_CLASIFICADO);
+  const { raiz } = await abrirVentanaPip(TAMANO_PIP_CLASIFICADO);
 
   assert.equal(pedidos[0].width, 352);
-  assert.equal(pedidos[0].height, 360);
+  assert.equal(pedidos[0].height, 376);
   assert.equal(pedidos[0].disallowReturnToOpener, true);
-});
-
-test('si la tarjeta crece, la ventanita se ajusta a ese alto', () => {
-  const card = {
-    getBoundingClientRect() {
-      return { width: 352, height: 213 };
-    },
-  };
-  const { pipWindow } = instalarPip({
-    innerWidth: 352,
-    innerHeight: 173,
-    card,
-  });
-  window.documentPictureInPicture.window = pipWindow;
-  pipWindow.document.createElement = () => ({
-    id: '',
-    style: {},
-    firstElementChild: card,
-  });
-  const raiz = pipWindow.document.createElement();
-  raiz.firstElementChild = card;
-  pipWindow.document.body.appendChild(raiz);
-  pipWindow.document.getElementById = () => raiz;
-
-  ajustarVentanaPipAlContenido();
-
-  assert.deepEqual(pipWindow.resized, { width: 352, height: 245 });
-});
-
-test('si la tarjeta cabe, la ventanita no se achica', () => {
-  const card = {
-    getBoundingClientRect() {
-      return { width: 352, height: 233 };
-    },
-  };
-  const { pipWindow } = instalarPip({
-    innerWidth: 352,
-    innerHeight: 360,
-    card,
-  });
-  window.documentPictureInPicture.window = pipWindow;
-  pipWindow.document.createElement = () => ({
-    id: '',
-    style: {},
-    firstElementChild: card,
-  });
-  const raiz = pipWindow.document.createElement();
-  raiz.firstElementChild = card;
-  pipWindow.document.body.appendChild(raiz);
-  pipWindow.document.getElementById = () => raiz;
-
-  ajustarVentanaPipAlContenido();
-
+  assert.equal(raiz.style.width, '100%');
+  assert.equal(raiz.style.height, '100%');
   assert.equal(pipWindow.resized, undefined);
 });

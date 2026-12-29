@@ -52,4 +52,5 @@ test('los textos manuales del widget quedan en el seguimiento', () => {
   assert.equal(textoDeResultado('no_contesto'), 'Timbró, pero el usuario no contestó');
   assert.equal(textoDeResultado('buzon'), 'Buzón');
   assert.equal(textoDeResultado('numero_errado'), 'El número está errado');
+  assert.equal(textoDeResultado('cancelo_modo'), 'Se canceló el modo llamada');
 });

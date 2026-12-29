@@ -1388,26 +1388,26 @@ export default function Dashboard() {
       fetchFasesSetter();
       fetchEtapasFunnel();
       fetchMonthConfigs();
-      fetchStats();
-      fetchVentanasAbiertas();
-      fetchNuevosLeads();
-      fetchLeads(false, 0);
+      fetchLeads(false, 0).then(() => {
+        fetchStats();
+        fetchVentanasAbiertas();
+        fetchNuevosLeads();
+        fetchPaises();
+      });
     }
   }, [userEmail]);
-
-  useEffect(() => {
-    if (userEmail) fetchPaises();
-  }, [userEmail, fetchPaises]);
 
   // Setter: los fetches iniciales de leads dependen de fasesSetter, que carga
   // async. Cuando llega (null → array), disparamos la carga real (el primer
   // intento del efecto de arriba salió temprano por el guard y dejó loading=true).
   useEffect(() => {
     if (userEmail && esSetter && fasesSetter !== null) {
-      fetchStats();
-      fetchVentanasAbiertas();
-      fetchNuevosLeads();
-      fetchLeads(false, 0);
+      fetchLeads(false, 0).then(() => {
+        fetchStats();
+        fetchVentanasAbiertas();
+        fetchNuevosLeads();
+        fetchPaises();
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fasesSetter]);
@@ -1448,11 +1448,20 @@ export default function Dashboard() {
   // Efecto para recargar cuando cambian los filtros
   useEffect(() => {
     if (!loading && userEmail) {
-      fetchStats();
-      fetchVentanasAbiertas();
-      fetchNuevosLeads();
-      fetchLeads(true, 0); // Volver a página 0 cuando cambian filtros
+      let vivo = true;
+      (async () => {
+        await fetchLeads(true, 0); // Volver a página 0 cuando cambian filtros
+        if (!vivo) return;
+        fetchStats();
+        fetchVentanasAbiertas();
+        fetchNuevosLeads();
+        fetchPaises();
+      })();
+      return () => {
+        vivo = false;
+      };
     }
+    return undefined;
   }, [activeFilter, activeEtapas, selectedComercial, selectedMes, selectedPeriodo, selectedDia, searchQuery, selectedCategoria, selectedTag, selectedFuente, selectedPais, selectedReferido, filtroWhatsApp, filtroNuevosLeads, filtroHot, filtroEmdi, filtroGestionWA, sortConfig, dateFilterField, filtroSinSeguimiento, fasesSetter]);
 
   // Heartbeat: actualizar última conexión cada 30 segundos

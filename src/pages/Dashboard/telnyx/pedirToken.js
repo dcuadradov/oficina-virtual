@@ -10,7 +10,23 @@ export function payloadDelToken(body) {
   return { token, callerNumber };
 }
 
+let tokenCache = null;
+
+function expiracionToken(token) {
+  try {
+    const payload = JSON.parse(atob(String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const expira = Number(payload?.exp) * 1000;
+    return Number.isFinite(expira) ? expira : Date.now() + 10 * 60 * 1000;
+  } catch {
+    return Date.now() + 10 * 60 * 1000;
+  }
+}
+
 export async function pedirTokenTelnyx(fetchFn = fetch) {
+  if (tokenCache && tokenCache.expira > Date.now() + 30_000) {
+    return tokenCache.parsed;
+  }
+
   const { data: { session } = {} } = await supabase.auth.getSession();
   if (!session?.access_token) {
     const err = new Error('sin_sesion');
@@ -45,5 +61,6 @@ export async function pedirTokenTelnyx(fetchFn = fetch) {
     err.code = 'token_fallo';
     throw err;
   }
+  tokenCache = { parsed, expira: expiracionToken(parsed.token) };
   return parsed;
 }
