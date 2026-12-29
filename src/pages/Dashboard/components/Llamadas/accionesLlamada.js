@@ -2,8 +2,16 @@ export function llamadaSigueEnCurso(status) {
   return status === 'conectando' || status === 'marcando' || status === 'sonando' || status === 'activa';
 }
 
-export function puedeCancelarModo({ modoActivo = false } = {}) {
-  return Boolean(modoActivo);
+export function contestoPendienteDeReanudar({ ultimoFueContesto = false, resultado = null } = {}) {
+  return Boolean(ultimoFueContesto) || resultado === 'contesto';
+}
+
+export function puedeCancelarModo({
+  modoActivo = false,
+  ultimoFueContesto = false,
+  resultado = null,
+} = {}) {
+  return Boolean(modoActivo) && !contestoPendienteDeReanudar({ ultimoFueContesto, resultado });
 }
 
 export function puedeReanudarModo({ modoActivo = false, pausado = false, status } = {}) {
@@ -46,7 +54,6 @@ export function clasificacionCerrada({ resultado = null, alertaInexistente = fal
 
 export function reanudarSigueLaCola({ ultimoFueLnc = false, resultado = null } = {}) {
   return Boolean(ultimoFueLnc)
-    || resultado === 'contesto'
     || resultado === 'numero_errado'
     || resultado === 'lnc'
     || resultado === 'colgo';

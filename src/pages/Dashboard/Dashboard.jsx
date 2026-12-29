@@ -2176,6 +2176,7 @@ export default function Dashboard() {
             ) : activeView === 'llamadas' && !esSetter ? (
               <Llamadas
                 comerciales={comerciales}
+                monthConfigs={monthConfigs}
                 puedeVerTodos={puedeVerTodos}
                 userEmail={userEmail}
                 onOpenLead={handleOpenLeadLlamadas}

@@ -1,0 +1,210 @@
+import { etiquetaMes } from '../Informe/informeFiltros.js';
+
+export const FILTROS_LISTA_VACIOS = {
+  busqueda: '',
+  comercial: '',
+  dateFilterField: 'created_at',
+  selectedMes: null,
+  selectedPeriodo: null,
+  selectedDia: null,
+  etapas: [],
+  tags: [],
+  fuentes: [],
+  paises: [],
+  referido: '',
+  categoria: '',
+  filtroHot: false,
+  filtroWhatsApp: 'todos',
+  filtroEmdi: null,
+  filtroGestionWA: null,
+  soloSinSeguimiento: false,
+};
+
+export function filtrosListaVacios() {
+  return {
+    ...FILTROS_LISTA_VACIOS,
+    etapas: [],
+    tags: [],
+    fuentes: [],
+    paises: [],
+  };
+}
+
+export function leadTieneTelefono(lead) {
+  return Boolean(String(lead?.telefono || '').trim());
+}
+
+export function leadEnCicloAbierto(ciclo) {
+  return Boolean(ciclo?.estado && ciclo.estado !== 'terminado');
+}
+
+export function excluirLeadsEnCiclo(leads, idsEnCiclo) {
+  const ids = idsEnCiclo instanceof Set ? idsEnCiclo : new Set(idsEnCiclo || []);
+  return (leads || []).filter((lead) => !ids.has(lead?.card_id));
+}
+
+export function ordenarLeadsLista(leads) {
+  return [...(leads || [])].sort((a, b) => {
+    const fa = a?.created_at || a?.fecha_entrada || '';
+    const fb = b?.created_at || b?.fecha_entrada || '';
+    if (fa !== fb) return String(fa).localeCompare(String(fb));
+    return String(a?.card_id || '').localeCompare(String(b?.card_id || ''));
+  });
+}
+
+export function faltaContactarLista(fila) {
+  return fila?.estado === 'pendiente' || fila?.estado === 'segundo';
+}
+
+export function estadoTrasIntentoLista({
+  estado,
+  intentos = 0,
+  resultado,
+  maxIntentos = 2,
+} = {}) {
+  if (estado === 'llamado' || estado === 'contesto' || estado === 'numero_errado') {
+    return { estado, intentos: intentos || 0 };
+  }
+  const siguientes = (intentos || 0) + 1;
+  if (resultado === 'contesto') return { estado: 'contesto', intentos: siguientes };
+  if (resultado === 'numero_errado') return { estado: 'numero_errado', intentos: siguientes };
+  if (siguientes < maxIntentos) return { estado: 'segundo', intentos: siguientes };
+  return { estado: 'llamado', intentos: siguientes };
+}
+
+export function aplicarFilaLista(filas, cambio) {
+  if (!cambio?.lead_id && !cambio?.leadId) return filas || [];
+  const leadId = String(cambio.lead_id || cambio.leadId);
+  return (filas || []).map((fila) => {
+    if (String(fila.lead_id) !== leadId) return fila;
+    return {
+      ...fila,
+      estado: cambio.estado ?? fila.estado,
+      intentos: cambio.intentos ?? fila.intentos,
+      comentario_id: cambio.comentario_id ?? cambio.comentarioId ?? fila.comentario_id,
+    };
+  });
+}
+
+export function aplicarCambioLista(filas, cambio, maxIntentos = 2) {
+  if (!cambio) return filas || [];
+  if (cambio.fila) return aplicarFilaLista(filas, cambio.fila);
+  const actual = (filas || []).find((fila) => String(fila.lead_id) === String(cambio.leadId));
+  if (!actual) return filas || [];
+  const siguiente = estadoTrasIntentoLista({
+    estado: actual.estado,
+    intentos: actual.intentos,
+    resultado: cambio.resultado,
+    maxIntentos,
+  });
+  return aplicarFilaLista(filas, {
+    leadId: cambio.leadId,
+    comentarioId: cambio.comentarioId,
+    ...siguiente,
+  });
+}
+
+export function filaListaVisible(fila, { busqueda = '', estadoFiltro = 'todos', coincideBusqueda } = {}) {
+  const visibleBusqueda = coincideBusqueda
+    ? coincideBusqueda({
+      nombre: fila?.lead?.nombre,
+      telefono: fila?.lead?.telefono,
+    }, busqueda)
+    : true;
+  if (!visibleBusqueda) return false;
+  if (estadoFiltro === 'pendientes') return faltaContactarLista(fila);
+  if (estadoFiltro === 'no_llamado' || estadoFiltro === 'fuera_de_jornada') return false;
+  if (estadoFiltro !== 'todos' && fila?.estado !== estadoFiltro) return false;
+  return true;
+}
+
+export function listaTerminada(filas) {
+  return (filas || []).length > 0 && (filas || []).every((fila) => !faltaContactarLista(fila));
+}
+
+export function resumenLista(filas) {
+  const total = (filas || []).length;
+  const faltan = (filas || []).filter(faltaContactarLista).length;
+  const hechos = total - faltan;
+  return { total, faltan, hechos };
+}
+
+export function puedeCrearLista({ listaActiva } = {}) {
+  return !listaActiva;
+}
+
+export function colaLeadsVisible(colaVista, listaActiva) {
+  if (colaVista === 'lista' && listaActiva) return 'lista';
+  return 'regular';
+}
+
+export function listaActivaDe(listas, { puedeVerTodos = false, comercial = '', userEmail = '' } = {}) {
+  const activas = (listas || []).filter((lista) => lista.estado === 'activa');
+  if (puedeVerTodos && comercial) {
+    return activas.find((lista) => lista.creado_por === comercial || lista.comercial_email === comercial) || null;
+  }
+  if (!puedeVerTodos && userEmail) {
+    return activas.find((lista) => lista.creado_por === userEmail) || null;
+  }
+  return activas.find((lista) => lista.creado_por === userEmail) || null;
+}
+
+export function duenoListaVista({ puedeVerTodos = false, comercial = '', userEmail = '' } = {}) {
+  if (puedeVerTodos && comercial) return comercial;
+  return userEmail || '';
+}
+
+export function puedeVolverALlamar({ lista, listaActiva } = {}) {
+  return Boolean(lista && lista.estado === 'terminada' && !listaActiva);
+}
+
+export function filaListaParaModo(fila) {
+  return {
+    ...fila.lead,
+    card_id: fila.lead_id || fila.lead?.card_id,
+    nombre: fila.lead?.nombre,
+    telefono: fila.lead?.telefono,
+    estado: fila.estado,
+    contacto: {
+      intentos: fila.intentos || 0,
+      comentario_id: fila.comentario_id || null,
+    },
+  };
+}
+
+export function etiquetaEstadoLista(estado) {
+  if (estado === 'segundo') return 'Falta el segundo intento';
+  if (estado === 'llamado') return 'Ya se llamó';
+  if (estado === 'contesto') return 'Contestó';
+  if (estado === 'numero_errado') return 'Número errado';
+  return 'Pendiente';
+}
+
+export function resumenFiltrosLista(filtros = {}) {
+  const partes = [];
+  if (filtros.busqueda) partes.push(`Búsqueda: ${filtros.busqueda}`);
+  if (filtros.comercial) partes.push(filtros.comercial);
+  if (filtros.selectedMes) partes.push(etiquetaMes(filtros.selectedMes) || `Mes ${filtros.selectedMes}`);
+  if (filtros.selectedPeriodo) partes.push(`Periodo ${filtros.selectedPeriodo}`);
+  if (filtros.selectedDia) {
+    const dia = typeof filtros.selectedDia === 'string'
+      ? filtros.selectedDia
+      : filtros.selectedDia.start;
+    if (dia) partes.push(`Día ${dia}`);
+  }
+  if (filtros.etapas?.length) partes.push(`${filtros.etapas.length} etapa${filtros.etapas.length > 1 ? 's' : ''}`);
+  if (filtros.tags?.length) partes.push(`Tags: ${filtros.tags.join(', ')}`);
+  if (filtros.fuentes?.length) partes.push(`Fuentes: ${filtros.fuentes.join(', ')}`);
+  if (filtros.paises?.length) partes.push(`País: ${filtros.paises.join(', ')}`);
+  if (filtros.referido) partes.push(`Referido: ${filtros.referido}`);
+  if (filtros.categoria) partes.push(`Categoría: ${filtros.categoria}`);
+  if (filtros.filtroHot) partes.push('Hot');
+  if (filtros.filtroWhatsApp === 'abierta') partes.push('WhatsApp abierto');
+  if (filtros.filtroWhatsApp === 'cerrada') partes.push('WhatsApp cerrado');
+  if (filtros.filtroEmdi === 'activo') partes.push('Emdi activo');
+  if (filtros.filtroEmdi === 'inactivo') partes.push('Emdi inactivo');
+  if (filtros.filtroGestionWA === 'respond') partes.push('Gestión WA Respond');
+  if (filtros.filtroGestionWA === 'personal') partes.push('WA Business del comercial');
+  if (filtros.soloSinSeguimiento) partes.push('Sin seguimiento');
+  return partes.length ? partes.join(' · ') : 'Todos los leads con teléfono fuera del ciclo';
+}
