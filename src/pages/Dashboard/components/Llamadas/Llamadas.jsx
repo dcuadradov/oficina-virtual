@@ -154,8 +154,7 @@ export default function Llamadas({
     if (cargaSeq.current !== seq) return;
 
     let ciclosQuery = supabase.from('llamadas_ciclo').select('*');
-    if (comercial) ciclosQuery = ciclosQuery.eq('comercial_email', comercial);
-    else if (!puedeVerTodos && userEmail) ciclosQuery = ciclosQuery.eq('comercial_email', userEmail);
+    if (!puedeVerTodos && userEmail) ciclosQuery = ciclosQuery.eq('comercial_email', userEmail);
 
     const { data: ciclosData, error: ciclosError } = await ciclosQuery;
     if (cargaSeq.current !== seq) return;
@@ -215,7 +214,7 @@ export default function Llamadas({
       setUltimosSeguimientos({});
     }
     setCargando(false);
-  }, [comercial, fecha, puedeVerTodos, userEmail]);
+  }, [fecha, puedeVerTodos, userEmail]);
 
   useEffect(() => {
     const id = setTimeout(() => {

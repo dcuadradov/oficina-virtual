@@ -17,7 +17,6 @@ export default function WidgetLlamadaClasificado({
   faltanTexto = '',
   origen = 'gestion',
   mostrarCancelarModo = false,
-  cancelarDeshabilitado = false,
   mostrarReanudar = false,
   mostrarIntentarOtraVez = false,
   clasificacionDeshabilitada = false,
@@ -35,7 +34,7 @@ export default function WidgetLlamadaClasificado({
 }) {
   if (status === 'error' && errorMensaje) {
     return (
-      <div className={`${enVentana ? 'w-full' : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,22rem)] shadow-xl'} rounded-2xl border border-rose-200 bg-white px-4 py-3`}>
+      <div className={`${enVentana ? 'h-full w-full rounded-none border-0' : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,22rem)] rounded-2xl border border-rose-200 shadow-xl'} bg-white px-4 py-3`}>
         <p className="text-sm text-rose-700">{errorMensaje}</p>
         <button
           type="button"
@@ -59,7 +58,7 @@ export default function WidgetLlamadaClasificado({
     <div
       className={`${
         enVentana
-          ? 'w-full overflow-hidden rounded-2xl border border-[#1717AF]/20'
+          ? 'h-full w-full overflow-hidden rounded-none border-0'
           : 'fixed bottom-5 right-5 z-[90] w-[min(92vw,22rem)] overflow-hidden rounded-2xl border border-[#1717AF]/20 shadow-xl'
       } bg-white p-3`}
     >
@@ -98,26 +97,32 @@ export default function WidgetLlamadaClasificado({
         </p>
       ) : null}
 
-      {!terminada ? (
-        <div className="mt-3 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onMute}
-            className={`rounded-xl p-2 ${muted ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-100'}`}
-            title={muted ? 'Activar micrófono' : 'Silenciar'}
-          >
-            {muted ? <MicOff size={18} /> : <Mic size={18} />}
-          </button>
-          <button
-            type="button"
-            onClick={onColgar}
-            className="ml-auto rounded-xl bg-rose-600 p-2 text-white hover:bg-rose-700"
-            title="Colgar"
-          >
-            <PhoneOff size={18} />
-          </button>
-        </div>
-      ) : null}
+      <div className="mt-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onMute}
+          disabled={terminada}
+          className={`rounded-xl p-2 disabled:cursor-not-allowed ${
+            terminada
+              ? 'text-slate-300'
+              : muted
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-500 hover:bg-slate-100'
+          }`}
+          title={terminada ? 'Micrófono' : (muted ? 'Activar micrófono' : 'Silenciar')}
+        >
+          {muted && !terminada ? <MicOff size={18} /> : <Mic size={18} />}
+        </button>
+        <button
+          type="button"
+          onClick={onColgar}
+          disabled={terminada}
+          className="ml-auto rounded-xl bg-rose-600 p-2 text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-200"
+          title="Colgar"
+        >
+          <PhoneOff size={18} />
+        </button>
+      </div>
 
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         <button
@@ -158,12 +163,7 @@ export default function WidgetLlamadaClasificado({
         <button
           type="button"
           onClick={onCancelarModo}
-          disabled={cancelarDeshabilitado}
-          className={`mt-2 w-full rounded-xl px-2 py-2 text-xs font-medium ${
-            cancelarDeshabilitado
-              ? 'cursor-not-allowed bg-slate-100 text-slate-400'
-              : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-          }`}
+          className="mt-2 w-full rounded-xl border border-slate-200 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancelar modo llamada
         </button>

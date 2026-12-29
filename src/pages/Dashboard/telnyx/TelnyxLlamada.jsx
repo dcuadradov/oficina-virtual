@@ -12,7 +12,6 @@ import { pedirTokenTelnyx } from './pedirToken';
 import { estadoUiDesdeTelnyx, formatearDuracion, llamadaEnCurso, llamadaVisible } from './estadoLlamada';
 import {
   abrirVentanaPip,
-  ajustarVentanaPipAlContenido,
   cerrarVentanaPip,
   soportaPipDocumento,
   TAMANO_PIP_CLASIFICADO,
@@ -51,6 +50,7 @@ function esperarReady(client, ms = 15000) {
 
 export function TelnyxLlamadaProvider({ children }) {
   const clientRef = useRef(null);
+  const tokenClienteRef = useRef('');
   const callRef = useRef(null);
   const audioRef = useRef(null);
   const ocupadoRef = useRef(false);
@@ -225,9 +225,10 @@ export function TelnyxLlamadaProvider({ children }) {
         client.connect();
         await ready;
         clientRef.current = client;
-      } else if (typeof client.updateToken === 'function') {
+      } else if (typeof client.updateToken === 'function' && token !== tokenClienteRef.current) {
         client.updateToken(token);
       }
+      tokenClienteRef.current = token;
 
       const call = client.newCall({
         destinationNumber: destino,
@@ -319,27 +320,11 @@ export function TelnyxLlamadaProvider({ children }) {
     actualizarMediaSesionLlamada({ nombre: leadNombre, muted });
   }, [visible, muted, leadNombre]);
 
-  useEffect(() => {
-    if (!pipRaiz) return undefined;
-    const pipWindow = pipRaiz.ownerDocument.defaultView;
-    if (!pipWindow) return undefined;
-
-    const ajustar = () => ajustarVentanaPipAlContenido();
-    const id = pipWindow.requestAnimationFrame(ajustar);
-    const observer = new pipWindow.ResizeObserver(ajustar);
-    observer.observe(pipRaiz);
-    if (pipRaiz.firstElementChild) observer.observe(pipRaiz.firstElementChild);
-
-    return () => {
-      pipWindow.cancelAnimationFrame(id);
-      observer.disconnect();
-    };
-  }, [pipRaiz, status, visible, retenerAlColgar, errorMensaje]);
-
   useEffect(() => () => {
     try {
       callRef.current?.hangup?.();
       clientRef.current?.disconnect?.();
+      tokenClienteRef.current = '';
     } catch {
       // desmontaje
     }

@@ -62,6 +62,7 @@ export function textoDeResultado(codigo) {
   if (codigo === 'buzon') return 'Buzón';
   if (codigo === 'no_contesto') return 'Timbró, pero el usuario no contestó';
   if (codigo === 'numero_errado') return 'El número está errado';
+  if (codigo === 'cancelo_modo') return 'Se canceló el modo llamada';
   return '';
 }
 

@@ -2,16 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   clasificacionCerrada,
+  comentarioAlRetomar,
   debeUnificarSeguimiento,
+  intentoAlRetomar,
   puedeCancelarModo,
   puedeIntentarOtraVez,
   puedeReanudarModo,
   reanudarSigueLaCola,
 } from './accionesLlamada.js';
 
-test('Cancelar modo llamada solo queda activo si no se está llamando', () => {
-  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'sonando' }), false);
-  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'activa' }), false);
+test('Cancelar modo llamada queda disponible mientras el modo está activo', () => {
+  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'sonando' }), true);
+  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'activa' }), true);
   assert.equal(puedeCancelarModo({ modoActivo: true, status: 'terminada' }), true);
   assert.equal(puedeCancelarModo({ modoActivo: false, status: 'terminada' }), false);
 });
@@ -37,6 +39,13 @@ test('el segundo intento actualiza el seguimiento del primero', () => {
   assert.equal(debeUnificarSeguimiento({ intento: 1, comentarioId: 'a' }), false);
   assert.equal(debeUnificarSeguimiento({ intento: 2, comentarioId: 'a' }), true);
   assert.equal(debeUnificarSeguimiento({ intento: 2, comentarioId: null }), false);
+});
+
+test('si ya hubo un intento, el modo retoma desde el segundo', () => {
+  assert.equal(intentoAlRetomar({ estado: 'pendiente', contacto: { intentos: 0 } }), 1);
+  assert.equal(intentoAlRetomar({ estado: 'segundo', contacto: { intentos: 1, comentario_id: 'c1' } }), 2);
+  assert.equal(comentarioAlRetomar({ estado: 'segundo', contacto: { intentos: 1, comentario_id: 'c1' } }), 'c1');
+  assert.equal(comentarioAlRetomar({ estado: 'pendiente', contacto: { intentos: 0 } }), null);
 });
 
 test('Colgar cierra la clasificación y Reanudar sigue la cola', () => {
