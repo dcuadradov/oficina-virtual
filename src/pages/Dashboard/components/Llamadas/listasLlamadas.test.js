@@ -19,6 +19,11 @@ import {
   resumenFiltrosLista,
   resumenLista,
   filtrosListaVacios,
+  comercialDeLista,
+  nombreListaLimpio,
+  nombreListaValido,
+  tituloLista,
+  etiquetaUsosLista,
 } from './listasLlamadas.js';
 
 test('solo entra a la lista quien tiene teléfono', () => {
@@ -92,7 +97,7 @@ test('la lista activa se elige por comercial o por el usuario', () => {
 });
 
 test('el resumen de filtros nombra lo que se usó al generar', () => {
-  assert.equal(resumenFiltrosLista({}), 'Todos los leads con teléfono fuera del ciclo');
+  assert.equal(resumenFiltrosLista({}), 'Leads de este comercial con teléfono fuera del ciclo');
   assert.match(resumenFiltrosLista({ tags: ['Hot'], filtroHot: true }), /Tags: Hot/);
   assert.match(resumenFiltrosLista({ selectedMes: '2026-12' }), /Diciembre 2026/);
 });
@@ -123,6 +128,19 @@ test('al elegir una tarjeta se listan solo los leads de esa cola', () => {
   assert.equal(colaLeadsVisible('lista', null), 'regular');
 });
 
+test('el nombre de la lista se limpia y el historial muestra usos', () => {
+  assert.equal(nombreListaLimpio('  Rezagados   enero  '), 'Rezagados enero');
+  assert.equal(nombreListaValido(''), false);
+  assert.equal(nombreListaValido('   '), false);
+  assert.equal(nombreListaValido('Rezagados enero'), true);
+  assert.equal(nombreListaValido('x'.repeat(81)), false);
+  assert.equal(tituloLista({ nombre: 'Rezagados enero' }), 'Rezagados enero');
+  assert.equal(tituloLista({}), 'Lista sin nombre');
+  assert.equal(etiquetaUsosLista(1), 'Usada 1 vez');
+  assert.equal(etiquetaUsosLista(2), 'Usada 2 veces');
+  assert.equal(etiquetaUsosLista(null), 'Usada 1 vez');
+});
+
 test('cada apertura del modal arranca con filtros vacíos e independientes', () => {
   const a = filtrosListaVacios();
   const b = filtrosListaVacios();
@@ -130,4 +148,11 @@ test('cada apertura del modal arranca con filtros vacíos e independientes', () 
   assert.deepEqual(b.tags, []);
   assert.equal(b.comercial, '');
   assert.equal(b.selectedMes, null);
+  assert.equal(filtrosListaVacios('ana@md').comercial, 'ana@md');
+});
+
+test('la lista se crea para un comercial: el propio o el elegido', () => {
+  assert.equal(comercialDeLista({ userEmail: 'ana@md' }), 'ana@md');
+  assert.equal(comercialDeLista({ puedeVerTodos: true, comercial: '', userEmail: 'admin@md' }), '');
+  assert.equal(comercialDeLista({ puedeVerTodos: true, comercial: 'luis@md', userEmail: 'admin@md' }), 'luis@md');
 });

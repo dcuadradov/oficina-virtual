@@ -5,8 +5,10 @@ import { supabase } from '../../../../supabaseClient';
 import { cargarLeadsDeLista, mensajeErrorLista } from './listasApi';
 import {
   etiquetaEstadoLista,
+  etiquetaUsosLista,
   puedeVolverALlamar,
   resumenFiltrosLista,
+  tituloLista,
 } from './listasLlamadas';
 
 function fechaCorta(iso) {
@@ -116,11 +118,12 @@ export default function ModalHistorialListas({
                     elegida?.id === lista.id ? 'bg-[#1717AF]/10' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <div className="text-sm font-medium text-[#02214A]">{fechaCorta(lista.created_at)}</div>
+                  <div className="truncate text-sm font-medium text-[#02214A]">{tituloLista(lista)}</div>
                   <div className="mt-0.5 text-xs text-slate-500">
-                    {lista.estado === 'activa' ? 'En curso' : 'Terminada'}
+                    {fechaCorta(lista.created_at)}
+                    {` · ${lista.estado === 'activa' ? 'En curso' : 'Terminada'}`}
                     {lista.cantidad ? ` · ${lista.cantidad} leads` : ''}
-                    {lista.pasada_actual > 1 ? ` · ${lista.pasada_actual} pasadas` : ''}
+                    {` · ${etiquetaUsosLista(lista.pasada_actual)}`}
                   </div>
                   <div className="mt-1 truncate text-[11px] text-slate-400">
                     {resumenFiltrosLista(lista.filtros || {})}
@@ -138,7 +141,14 @@ export default function ModalHistorialListas({
                 <p className="py-10 text-center text-sm text-slate-400">Cargando leads…</p>
               ) : (
                 <>
-                  <p className="mb-3 text-xs text-slate-500">{resumenFiltrosLista(elegida.filtros || {})}</p>
+                  <div className="mb-3">
+                    <div className="text-sm font-medium text-[#02214A]">{tituloLista(elegida)}</div>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {fechaCorta(elegida.created_at)}
+                      {` · ${etiquetaUsosLista(elegida.pasada_actual)}`}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{resumenFiltrosLista(elegida.filtros || {})}</p>
+                  </div>
                   <div className="space-y-2">
                     {filas.map((fila) => (
                       <div

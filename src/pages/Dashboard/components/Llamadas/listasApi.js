@@ -2,7 +2,7 @@ import { filaListaParaModo } from './listasLlamadas';
 
 function faltaTabla(error) {
   const texto = `${error?.message || ''} ${error?.code || ''} ${error?.details || ''}`;
-  return /llamadas_lista|schema cache|does not exist|42P01/i.test(texto);
+  return /llamadas_lista|schema cache|does not exist|42P01|p_nombre|column .*nombre/i.test(texto);
 }
 
 export function mensajeErrorLista(error) {
@@ -81,11 +81,12 @@ export async function cargarLeadsDeLista(supabase, lista) {
   }));
 }
 
-export async function generarLista(supabase, { comercialEmail, filtros, leadIds }) {
+export async function generarLista(supabase, { comercialEmail, filtros, leadIds, nombre }) {
   const { data, error } = await supabase.rpc('fn_llamadas_lista_generar', {
     p_comercial_email: comercialEmail || '',
     p_filtros: filtros || {},
     p_lead_ids: leadIds,
+    p_nombre: nombre || '',
   });
   if (error) throw error;
   return data;
