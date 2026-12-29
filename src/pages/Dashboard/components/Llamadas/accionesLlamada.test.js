@@ -8,6 +8,7 @@ import {
   puedeCancelarModo,
   puedeIntentarOtraVez,
   puedeReanudarModo,
+  contestoPendienteDeReanudar,
   reanudarSigueLaCola,
 } from './accionesLlamada.js';
 
@@ -16,6 +17,12 @@ test('Cancelar modo llamada queda disponible mientras el modo está activo', () 
   assert.equal(puedeCancelarModo({ modoActivo: true, status: 'activa' }), true);
   assert.equal(puedeCancelarModo({ modoActivo: true, status: 'terminada' }), true);
   assert.equal(puedeCancelarModo({ modoActivo: false, status: 'terminada' }), false);
+});
+
+test('después de Contestó, Cancelar modo llamada queda deshabilitado hasta reanudar', () => {
+  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'contesto' }), false);
+  assert.equal(puedeCancelarModo({ modoActivo: true, ultimoFueContesto: true }), false);
+  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'colgo' }), true);
 });
 
 test('Reanudar espera a que la llamada termine', () => {
@@ -54,4 +61,13 @@ test('Colgar cierra la clasificación y Reanudar sigue la cola', () => {
   assert.equal(clasificacionCerrada({ resultado: null }), false);
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: true, resultado: 'colgo' }), true);
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: null }), false);
+  assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: 'contesto' }), false);
+});
+
+test('si Contestó, Colgar lo conserva y Reanudar pasa al siguiente lead', () => {
+  assert.equal(contestoPendienteDeReanudar({ resultado: 'contesto' }), true);
+  assert.equal(contestoPendienteDeReanudar({ ultimoFueContesto: true }), true);
+  assert.equal(contestoPendienteDeReanudar({ resultado: null }), false);
+  assert.equal(contestoPendienteDeReanudar({ resultado: 'colgo' }), false);
+  assert.equal(contestoPendienteDeReanudar({ resultado: 'lnc' }), false);
 });

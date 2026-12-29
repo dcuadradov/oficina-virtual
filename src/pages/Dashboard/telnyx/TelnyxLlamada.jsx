@@ -260,14 +260,18 @@ export function TelnyxLlamadaProvider({ children }) {
     abrirLeadRef.current = typeof fn === 'function' ? fn : null;
   }, []);
 
-  const traerAlFrente = useCallback(() => {
+  const enfocarOficina = useCallback(() => {
     try {
       window.focus();
     } catch {
       // el navegador puede negar el foco
     }
+  }, []);
+
+  const traerAlFrente = useCallback(() => {
+    enfocarOficina();
     cerrarPip();
-  }, [cerrarPip]);
+  }, [cerrarPip, enfocarOficina]);
 
   const volverAlLead = useCallback(async () => {
     traerAlFrente();
@@ -360,6 +364,7 @@ export function TelnyxLlamadaProvider({ children }) {
     toggleMute,
     volverAlLead,
     traerAlFrente,
+    enfocarOficina,
     sacarVentana,
     limpiarLlamada,
     setRetenerAlColgar,
@@ -384,6 +389,7 @@ export function TelnyxLlamadaProvider({ children }) {
     toggleMute,
     volverAlLead,
     traerAlFrente,
+    enfocarOficina,
     sacarVentana,
     limpiarLlamada,
     setRetenerAlColgar,

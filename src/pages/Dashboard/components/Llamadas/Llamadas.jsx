@@ -7,6 +7,7 @@ import LeadsTable from '../LeadsTable';
 import { useCicloLlamada } from './cicloLlamadaContext';
 import { cargarConfigLlamadas } from './llamadasConfig';
 import { cicloAplicaAUsuario, comercialEnListaCiclo } from './cicloComercial';
+import { puedeCancelarModo } from './accionesLlamada';
 import {
   armarFilasCola,
   coincideBusqueda,
@@ -550,8 +551,15 @@ export default function Llamadas({
         : []),
     ];
 
+  const cancelarModoDeshabilitado = Boolean(ciclo?.modo?.activo) && !puedeCancelarModo({
+    modoActivo: ciclo.modo.activo,
+    ultimoFueContesto: ciclo.modo.ultimoFueContesto || ciclo.sesion?.resultado === 'contesto',
+    resultado: ciclo.sesion?.resultado,
+  });
+
   const abrirModo = () => {
     if (modoCicloActivo) {
+      if (cancelarModoDeshabilitado) return;
       ciclo.cancelarModo();
       return;
     }
@@ -563,6 +571,7 @@ export default function Llamadas({
 
   const abrirModoLista = () => {
     if (modoListaActivo) {
+      if (cancelarModoDeshabilitado) return;
       ciclo.cancelarModo();
       return;
     }
@@ -774,9 +783,9 @@ export default function Llamadas({
                     setColaVista('regular');
                     abrirModo();
                   }}
-                  disabled={(!modoHabilitado && !modoCicloActivo) || modoListaActivo}
+                  disabled={(!modoHabilitado && !modoCicloActivo) || modoListaActivo || (modoCicloActivo && cancelarModoDeshabilitado)}
                   className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                    (modoHabilitado || modoCicloActivo) && !modoListaActivo
+                    (modoHabilitado || modoCicloActivo) && !modoListaActivo && !(modoCicloActivo && cancelarModoDeshabilitado)
                       ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                       : 'cursor-not-allowed bg-slate-100 text-slate-400'
                   }`}
@@ -821,9 +830,9 @@ export default function Llamadas({
                         setColaVista('lista');
                         abrirModoLista();
                       }}
-                      disabled={(!modoListaHabilitado && !modoListaActivo) || modoCicloActivo}
+                      disabled={(!modoListaHabilitado && !modoListaActivo) || modoCicloActivo || (modoListaActivo && cancelarModoDeshabilitado)}
                       className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                        (modoListaHabilitado || modoListaActivo) && !modoCicloActivo
+                        (modoListaHabilitado || modoListaActivo) && !modoCicloActivo && !(modoListaActivo && cancelarModoDeshabilitado)
                           ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                           : 'cursor-not-allowed bg-slate-100 text-slate-400'
                       }`}
@@ -884,9 +893,9 @@ export default function Llamadas({
             <button
               type="button"
               onClick={abrirModo}
-              disabled={!modoHabilitado && !ciclo?.modo?.activo}
+              disabled={(!modoHabilitado && !ciclo?.modo?.activo) || cancelarModoDeshabilitado}
               className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                modoHabilitado || ciclo?.modo?.activo
+                (modoHabilitado || ciclo?.modo?.activo) && !cancelarModoDeshabilitado
                   ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                   : 'cursor-not-allowed bg-slate-100 text-slate-400'
               }`}
