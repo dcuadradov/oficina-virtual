@@ -164,6 +164,10 @@ export function puedeVolverALlamar({ lista, listaActiva } = {}) {
   return Boolean(lista && lista.estado === 'terminada' && !listaActiva);
 }
 
+export function puedeCaducarLista({ lista, modoListaActivo = false } = {}) {
+  return Boolean(lista && lista.estado === 'activa' && !modoListaActivo);
+}
+
 export function filaListaParaModo(fila) {
   return {
     ...fila.lead,

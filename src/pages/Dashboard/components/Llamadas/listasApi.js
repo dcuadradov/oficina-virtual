@@ -100,6 +100,14 @@ export async function reactivarLista(supabase, listaId) {
   return data;
 }
 
+export async function caducarLista(supabase, listaId) {
+  const { data, error } = await supabase.rpc('fn_llamadas_lista_caducar', {
+    p_lista_id: listaId,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export function colaDeLista(filas) {
   return (filas || [])
     .filter((fila) => fila.estado === 'pendiente' || fila.estado === 'segundo')
