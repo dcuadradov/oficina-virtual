@@ -764,14 +764,13 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
   const [toastMessage, setToastMessage] = useState(null); // Toast de confirmación
   
   // Estados para stepper dinámico
-  const [configStepper, setConfigStepper] = useState(null);
   const [stepperSteps, setStepperSteps] = useState([]);
   const [stepperColor, setStepperColor] = useState('verde');
   
   // Estados para historial de fases
   const [historialFases, setHistorialFases] = useState([]);
   const [loadingHistorialFases, setLoadingHistorialFases] = useState(false);
-  const [historialFasesTab, setHistorialFasesTab] = useState('Gestión'); // 'Gestión' | 'Finalizado' | 'Telefonico'
+  const [historialFasesTab, setHistorialFasesTab] = useState('Gestión'); // 'Gestión' | 'Finalizado' | 'Telefonico' | 'Timeline'
   const [cicloTelefonico, setCicloTelefonico] = useState(null);
   const [cicloTelefonicoCargado, setCicloTelefonicoCargado] = useState(false);
   const [seguirEnCiclo, setSeguirEnCiclo] = useState(true);
@@ -1897,9 +1896,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
     const cargarConfigStepper = async () => {
       
       if (!lead?.fase_id_pipefy) {
-        console.log('[Stepper] No hay fase_id_pipefy, no se muestra stepper');
         setStepperSteps([]);
-        setConfigStepper(null);
         return;
       }
 
@@ -1914,11 +1911,8 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
 
         if (error || !configActual) {
           setStepperSteps([]);
-          setConfigStepper(null);
           return;
         }
-
-        setConfigStepper(configActual);
 
         // Determinar qué fases mostrar según el tipo
         let fasesAMostrar = [];
@@ -1986,7 +1980,6 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
       } catch (error) {
         console.error('Error cargando config stepper:', error);
         setStepperSteps([]);
-        setConfigStepper(null);
       }
     };
 
@@ -3876,76 +3869,6 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                     Ir al Pitch
                   </button>
                 )}
-              </div>
-            </div>
-          )}
-
-          {/* Stepper del funnel - Dinámico */}
-          {stepperSteps.length > 0 && (
-            <div className="flex-shrink-0 px-6 pt-5 pb-14 bg-slate-50/50 border-b border-slate-100">
-              <div className="flex items-center justify-between">
-                {stepperSteps.map((step, index) => {
-                  const isLast = index === stepperSteps.length - 1;
-                  const isFuturo = step.tipo === 'futuro';
-                  
-                  // Obtener colores (soporta hex o nombre)
-                  const colores = isFuturo 
-                    ? getStepperColors('gris')
-                    : getStepperColors(stepperColor);
-                  
-                  const colorHex = colores.hex;
-                  const grisHex = '#CBD5E1';
-                  const labelText = step.labelReal || step.label;
-
-                  return (
-                    <div key={`${step.faseId}-${index}`} className="flex items-center flex-1 last:flex-none">
-                      {/* Step */}
-                      <div className="flex flex-col items-center relative group">
-                        {/* Círculo/Dot */}
-                        <div 
-                          className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 cursor-pointer ${colores.bgLight}`}
-                          style={{ 
-                            backgroundColor: isFuturo ? '#E2E8F0' : undefined,
-                            opacity: isFuturo ? 0.7 : 1
-                          }}
-                          title={labelText}
-                        >
-                          {isFuturo ? (
-                            <Circle size={14} className="text-slate-400" />
-                          ) : (
-                            <div 
-                              className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: colorHex }}
-                            />
-                          )}
-                        </div>
-                        
-                        {/* Tooltip para mobile (visible al hacer tap) */}
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-[10px] font-medium rounded-lg opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 pointer-events-none z-50 whitespace-nowrap max-w-[120px] text-center truncate sm:hidden">
-                          {labelText}
-                          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
-                        </div>
-                        
-                        {/* Label corto (oculto en mobile, visible en desktop) */}
-                        <span 
-                          className="absolute -bottom-8 text-[9px] font-medium text-center leading-tight max-w-[65px] line-clamp-3 hidden sm:block"
-                          style={{ color: isFuturo ? '#94A3B8' : colorHex }}
-                          title={labelText}
-                        >
-                          {labelText}
-                        </span>
-                      </div>
-                      
-                      {/* Línea conectora */}
-                      {!isLast && (
-                        <div 
-                          className="flex-1 h-0.5 mx-0.5 sm:mx-1 transition-colors duration-300"
-                          style={{ backgroundColor: isFuturo ? grisHex : colorHex }}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
               </div>
             </div>
           )}
@@ -6213,7 +6136,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
               <div className="h-full">
                 {/* Sub-tabs para filtrar por tipo */}
                 <div className="mb-4">
-                  <div className="flex gap-2 border-b border-slate-200">
+                  <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
                     {['Gestión', 'Finalizado'].map((tipo) => {
                       // Contar fases únicas (agrupadas) por tipo
                       const fasesDelTipo = historialFases.filter(h => h.tipo === (tipo === 'Gestión' ? 'Gestión' : 'Finalizado'));
@@ -6224,7 +6147,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                         <button
                           key={tipo}
                           onClick={() => setHistorialFasesTab(tipo)}
-                          className={`px-4 py-2.5 text-sm font-medium transition-all relative ${
+                          className={`px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-all relative ${
                             historialFasesTab === tipo
                               ? 'text-[#1717AF]'
                               : 'text-slate-500 hover:text-slate-700'
@@ -6242,7 +6165,7 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                       disabled={!cicloTelefonico}
                       onClick={() => cicloTelefonico && setHistorialFasesTab('Telefonico')}
                       title={cicloTelefonico ? 'Seguimiento telefónico' : 'Este lead no tiene seguimiento telefónico'}
-                      className={`px-4 py-2.5 text-sm font-medium transition-all relative ${
+                      className={`px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-all relative ${
                         !cicloTelefonico
                           ? 'cursor-not-allowed text-slate-300'
                           : historialFasesTab === 'Telefonico'
@@ -6255,10 +6178,101 @@ const LeadSidebar = ({ lead: leadProp, isOpen, onClose, initialTab = 'info', eta
                         <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#1717AF] rounded-full" />
                       )}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistorialFasesTab('Timeline')}
+                      className={`px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-all relative ${
+                        historialFasesTab === 'Timeline'
+                          ? 'text-[#1717AF]'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      Timeline
+                      {historialFasesTab === 'Timeline' && (
+                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#1717AF] rounded-full" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
-                {historialFasesTab === 'Telefonico' ? (
+                {historialFasesTab === 'Timeline' ? (
+                  stepperSteps.length > 0 ? (
+                    <div className="-mx-6 overflow-x-clip px-6 pt-4 pb-14">
+                      <div className="flex items-center justify-between">
+                        {stepperSteps.map((step, index) => {
+                          const isLast = index === stepperSteps.length - 1;
+                          const isFuturo = step.tipo === 'futuro';
+
+                          // Obtener colores (soporta hex o nombre)
+                          const colores = isFuturo
+                            ? getStepperColors('gris')
+                            : getStepperColors(stepperColor);
+
+                          const colorHex = colores.hex;
+                          const grisHex = '#CBD5E1';
+                          const labelText = step.labelReal || step.label;
+
+                          return (
+                            <div key={`${step.faseId}-${index}`} className="flex items-center flex-1 last:flex-none">
+                              {/* Step */}
+                              <div className="flex flex-col items-center relative group">
+                                {/* Círculo/Dot */}
+                                <div
+                                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 cursor-pointer ${colores.bgLight}`}
+                                  style={{
+                                    backgroundColor: isFuturo ? '#E2E8F0' : undefined,
+                                    opacity: isFuturo ? 0.7 : 1
+                                  }}
+                                  title={labelText}
+                                >
+                                  {isFuturo ? (
+                                    <Circle size={14} className="text-slate-400" />
+                                  ) : (
+                                    <div
+                                      className="w-2.5 h-2.5 rounded-full"
+                                      style={{ backgroundColor: colorHex }}
+                                    />
+                                  )}
+                                </div>
+
+                                {/* Tooltip para mobile (visible al hacer tap) */}
+                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-[10px] font-medium rounded-lg opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 pointer-events-none z-50 whitespace-nowrap max-w-[120px] text-center truncate sm:hidden">
+                                  {labelText}
+                                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
+                                </div>
+
+                                {/* Label corto (oculto en mobile, visible en desktop) */}
+                                <span
+                                  className="absolute -bottom-8 text-[9px] font-medium text-center leading-tight max-w-[65px] line-clamp-3 hidden sm:block"
+                                  style={{ color: isFuturo ? '#94A3B8' : colorHex }}
+                                  title={labelText}
+                                >
+                                  {labelText}
+                                </span>
+                              </div>
+
+                              {/* Línea conectora */}
+                              {!isLast && (
+                                <div
+                                  className="flex-1 h-0.5 mx-0.5 sm:mx-1 transition-colors duration-300"
+                                  style={{ backgroundColor: isFuturo ? grisHex : colorHex }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                      <div className="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
+                        <History size={28} className="text-slate-400" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-slate-700 mb-2">Sin timeline</h3>
+                      <p className="text-sm text-slate-400">La fase actual de este lead no tiene timeline</p>
+                    </div>
+                  )
+                ) : historialFasesTab === 'Telefonico' ? (
                   cicloTelefonico ? (
                     <SeguimientoTelefonico
                       ciclo={cicloTelefonico}
