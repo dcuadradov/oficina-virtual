@@ -86,7 +86,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 ## 5. Ficha del lead
 
 - Se puede abrir la ficha completa haciendo clic en la fila, sin salir de la tabla.
-- Se puede ver de un vistazo nombre, país, ocupación, tag, etapa y en qué punto del embudo va.
+- Se puede ver de un vistazo nombre, país, ocupación, tag y etapa.
 - Se puede corregir el nombre ahí mismo.
 - Se puede cambiar la etapa desde la ficha.
 - Se puede editar toda la información del lead: contacto, ocupación, motivación, nivel de inglés, especialidad, plan de pago y demás. Igual que en la creación, estos campos se configuran desde la base.
@@ -100,6 +100,7 @@ El CMS solo lo ven quienes tienen `modulo_id = cms` en `usuarios_modulos`. Desde
 - Se puede pedir un resumen del lead hecho con inteligencia artificial, y volverlo a generar cuando haya información nueva.
 - Al abrir la ficha, el lead queda marcado como revisado automáticamente.
 - En Historial, al lado de Fase de finalizado, está **Seguimiento telefónico**. Si el lead no tiene ciclo, esa pestaña queda apagada. Ahí se ve si sigue en seguimiento o por qué salió, y cada llamada del ciclo.
+- En Historial, la última pestaña es **Timeline**: muestra en qué punto del embudo va el lead y qué fases le faltan. Si la fase actual no tiene timeline configurado, lo dice.
 
 ---
 
