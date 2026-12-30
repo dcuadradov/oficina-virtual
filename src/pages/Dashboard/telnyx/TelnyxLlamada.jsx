@@ -9,7 +9,15 @@ import { createPortal } from 'react-dom';
 import { TelnyxRTC } from '@telnyx/webrtc';
 import { formatPhone } from '../copyContacts';
 import { pedirTokenTelnyx } from './pedirToken';
-import { estadoUiDesdeTelnyx, formatearDuracion, llamadaEnCurso, llamadaVisible } from './estadoLlamada';
+import {
+  estadoUiDesdeTelnyx,
+  eventoDeLlamadaActual,
+  formatearDuracion,
+  llamadaEnCurso,
+  llamadaVisible,
+  puedeMarcarTerminada,
+} from './estadoLlamada';
+import { avisoBloqueoTelnyx } from './resultadoLlamada';
 import {
   abrirVentanaPip,
   cerrarVentanaPip,
@@ -62,7 +70,11 @@ export function TelnyxLlamadaProvider({ children }) {
   const llegoActiveRef = useRef(false);
   const cierreRef = useRef(null);
   const onCierreRef = useRef(null);
+  const onCierreVentanitaRef = useRef(null);
+  const cierrePipPorLaAppRef = useRef(false);
   const cerradoManualRef = useRef(false);
+  const cierreNotificadoRef = useRef(false);
+  const turnoRef = useRef(0);
   const [status, setStatus] = useState('idle');
   const [ultimoCierre, setUltimoCierre] = useState(null);
   const [retenerAlColgar, setRetenerAlColgarState] = useState(false);
@@ -97,13 +109,16 @@ export function TelnyxLlamadaProvider({ children }) {
   }, [enCurso, startedAt]);
 
   const cerrarPip = useCallback(() => {
+    cierrePipPorLaAppRef.current = true;
     pipRaizRef.current = null;
     setPipRaiz(null);
     cerrarVentanaPip();
   }, []);
 
   const limpiarLlamada = useCallback(() => {
+    turnoRef.current += 1;
     cerradoManualRef.current = true;
+    cierreNotificadoRef.current = true;
     callRef.current = null;
     ocupadoRef.current = false;
     colgoAppRef.current = false;
@@ -118,7 +133,13 @@ export function TelnyxLlamadaProvider({ children }) {
   }, [cerrarPip]);
 
   const marcarTerminada = useCallback((call) => {
-    if (cerradoManualRef.current) return;
+    if (!puedeMarcarTerminada({
+      cerradoManual: cerradoManualRef.current,
+      cierreNotificado: cierreNotificadoRef.current,
+      call,
+      callActual: callRef.current,
+    })) return;
+    cierreNotificadoRef.current = true;
     const cierre = {
       cause: call?.cause || cierreRef.current?.cause || '',
       causeCode: call?.causeCode ?? cierreRef.current?.causeCode ?? null,
@@ -138,10 +159,16 @@ export function TelnyxLlamadaProvider({ children }) {
       return;
     }
     limpiarLlamada();
+    const aviso = avisoBloqueoTelnyx(cierre);
+    if (aviso) {
+      setErrorMensaje(aviso);
+      setStatus('error');
+    }
   }, [limpiarLlamada]);
 
   const colgar = useCallback(() => {
     const call = callRef.current;
+    turnoRef.current += 1;
     colgoAppRef.current = true;
     try {
       call?.hangup?.();
@@ -156,6 +183,7 @@ export function TelnyxLlamadaProvider({ children }) {
   }, [limpiarLlamada, marcarTerminada]);
 
   const aplicarEstado = useCallback((state, call) => {
+    if (!eventoDeLlamadaActual(call, callRef.current)) return;
     const ui = estadoUiDesdeTelnyx(state);
     if (ui === 'marcando' || ui === 'sonando') {
       setStatus(ui);
@@ -191,7 +219,10 @@ export function TelnyxLlamadaProvider({ children }) {
       return;
     }
     ocupadoRef.current = true;
+    turnoRef.current += 1;
+    const turno = turnoRef.current;
     cerradoManualRef.current = false;
+    cierreNotificadoRef.current = false;
     colgoAppRef.current = false;
     llegoActiveRef.current = false;
     cierreRef.current = null;
@@ -229,6 +260,8 @@ export function TelnyxLlamadaProvider({ children }) {
         client.updateToken(token);
       }
       tokenClienteRef.current = token;
+      // Colgaron mientras conectaba: esta llamada ya no debe salir.
+      if (turno !== turnoRef.current) return;
 
       const call = client.newCall({
         destinationNumber: destino,
@@ -239,6 +272,7 @@ export function TelnyxLlamadaProvider({ children }) {
       callRef.current = call;
       setStatus('marcando');
     } catch (err) {
+      if (turno !== turnoRef.current) return;
       ocupadoRef.current = false;
       setStatus('error');
       setErrorMensaje(MENSAJES[err?.code] || MENSAJES.conectar);
@@ -289,11 +323,15 @@ export function TelnyxLlamadaProvider({ children }) {
       const { pipWindow, raiz } = await abrirVentanaPip(
         retenerRef.current ? TAMANO_PIP_CLASIFICADO : undefined,
       );
+      cierrePipPorLaAppRef.current = false;
       pipRaizRef.current = raiz;
       setPipRaiz(raiz);
       pipWindow.addEventListener('pagehide', () => {
+        const porLaApp = cierrePipPorLaAppRef.current;
+        cierrePipPorLaAppRef.current = false;
         pipRaizRef.current = null;
         setPipRaiz(null);
+        if (!porLaApp) onCierreVentanitaRef.current?.();
       }, { once: true });
     } catch {
       // Sin gesto de usuario, o Chrome negó la ventana.
@@ -345,6 +383,10 @@ export function TelnyxLlamadaProvider({ children }) {
     onCierreRef.current = typeof fn === 'function' ? fn : null;
   }, []);
 
+  const registrarCierreVentanita = useCallback((fn) => {
+    onCierreVentanitaRef.current = typeof fn === 'function' ? fn : null;
+  }, []);
+
   const value = useMemo(() => ({
     enCurso,
     visible,
@@ -369,6 +411,7 @@ export function TelnyxLlamadaProvider({ children }) {
     limpiarLlamada,
     setRetenerAlColgar,
     registrarCierre,
+    registrarCierreVentanita,
     registrarAbrirLead,
   }), [
     enCurso,
@@ -394,6 +437,7 @@ export function TelnyxLlamadaProvider({ children }) {
     limpiarLlamada,
     setRetenerAlColgar,
     registrarCierre,
+    registrarCierreVentanita,
     registrarAbrirLead,
   ]);
 

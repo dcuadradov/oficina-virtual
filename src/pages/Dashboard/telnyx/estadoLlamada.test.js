@@ -4,9 +4,12 @@ import {
   estadoUiDesdeTelnyx,
   etiquetaEstado,
   formatearDuracion,
+  eventoDeLlamadaActual,
   llamadaEnCurso,
+  mismaLlamadaTelnyx,
   llamadaVisible,
   mostrarBotonBuzon,
+  puedeMarcarTerminada,
 } from './estadoLlamada.js';
 
 test('etiqueta los estados visibles de la llamada', () => {
@@ -39,6 +42,35 @@ test('early de Telnyx se muestra como sonando', () => {
   assert.equal(estadoUiDesdeTelnyx('trying'), 'marcando');
   assert.equal(estadoUiDesdeTelnyx('early'), 'sonando');
   assert.equal(estadoUiDesdeTelnyx('active'), 'activa');
+});
+
+test('el hangup de la llamada anterior no cierra la siguiente', () => {
+  const anterior = { id: 'a' };
+  const siguiente = { id: 'b' };
+  assert.equal(eventoDeLlamadaActual(anterior, siguiente), false);
+  assert.equal(eventoDeLlamadaActual(siguiente, siguiente), true);
+  assert.equal(eventoDeLlamadaActual(anterior, null), false);
+  assert.equal(mismaLlamadaTelnyx({ id: 'a' }, { id: 'a' }), true);
+  assert.equal(eventoDeLlamadaActual({ id: 'b' }, siguiente), true);
+  assert.equal(puedeMarcarTerminada({
+    call: anterior,
+    callActual: siguiente,
+  }), false);
+  assert.equal(puedeMarcarTerminada({
+    cierreNotificado: true,
+    call: siguiente,
+    callActual: siguiente,
+  }), false);
+  assert.equal(puedeMarcarTerminada({
+    call: siguiente,
+    callActual: siguiente,
+  }), true);
+});
+
+test('Colgar mientras conecta sí cierra, aunque Telnyx no haya creado la llamada', () => {
+  assert.equal(puedeMarcarTerminada({ call: null, callActual: null }), true);
+  assert.equal(puedeMarcarTerminada({ call: { id: 'vieja' }, callActual: null }), false);
+  assert.equal(puedeMarcarTerminada({ cierreNotificado: true }), false);
 });
 
 test('Buzón está disponible mientras suena y si Telnyx ya marcó active', () => {

@@ -12,6 +12,7 @@ export default function WidgetLlamadaClasificado({
   duracion,
   enVentana = false,
   alertaInexistente = false,
+  avisoBloqueo = '',
   intentoTexto = '',
   countdown = '',
   faltanTexto = '',
@@ -97,6 +98,10 @@ export default function WidgetLlamadaClasificado({
         <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
           Telnyx indica que este número no existe. Si es así, oprime Número errado.
         </p>
+      ) : null}
+
+      {avisoBloqueo ? (
+        <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{avisoBloqueo}</p>
       ) : null}
 
       <div className="mt-3 flex items-center gap-1.5">

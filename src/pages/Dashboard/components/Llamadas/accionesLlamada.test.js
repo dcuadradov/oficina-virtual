@@ -5,6 +5,7 @@ import {
   comentarioAlRetomar,
   debeUnificarSeguimiento,
   intentoAlRetomar,
+  accionAlCerrarVentanita,
   puedeCancelarModo,
   puedeIntentarOtraVez,
   puedeReanudarModo,
@@ -23,6 +24,12 @@ test('después de Contestó, Cancelar modo llamada queda deshabilitado hasta rea
   assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'contesto' }), false);
   assert.equal(puedeCancelarModo({ modoActivo: true, ultimoFueContesto: true }), false);
   assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'colgo' }), true);
+});
+
+test('cerrar la ventanita con la X cancela el modo y no deja otra tarjeta', () => {
+  assert.equal(accionAlCerrarVentanita({ modoActivo: true, puedeCancelar: true }), 'cancelar_modo');
+  assert.equal(accionAlCerrarVentanita({ modoActivo: false, puedeCancelar: false }), 'cerrar_widget');
+  assert.equal(accionAlCerrarVentanita({ modoActivo: true, puedeCancelar: false }), 'dejar_widget');
 });
 
 test('Reanudar espera a que la llamada termine', () => {
@@ -62,6 +69,12 @@ test('Colgar cierra la clasificación y Reanudar sigue la cola', () => {
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: true, resultado: 'colgo' }), true);
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: null }), false);
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: 'contesto' }), false);
+});
+
+test('si Telnyx bloquea la llamada, no se clasifica y Reanudar repite el mismo lead', () => {
+  assert.equal(clasificacionCerrada({ resultado: 'bloqueada' }), true);
+  assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: 'bloqueada' }), false);
+  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'bloqueada' }), true);
 });
 
 test('si Contestó, Colgar lo conserva y Reanudar pasa al siguiente lead', () => {

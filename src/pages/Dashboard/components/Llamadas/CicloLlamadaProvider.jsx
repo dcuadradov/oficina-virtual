@@ -11,13 +11,14 @@ import { actualizarFaseDesdePortal } from '../../../../utils/actualizarFaseLead'
 import { useTelnyxLlamada } from '../../telnyx/telnyxLlamadaContext';
 import WidgetLlamadaClasificado from '../../telnyx/WidgetLlamadaClasificado';
 import { formatearDuracion } from '../../telnyx/estadoLlamada';
-import { clasificarResultado, resultadoCreaLnc } from '../../telnyx/resultadoLlamada';
+import { avisoBloqueoTelnyx, clasificarResultado, resultadoCreaLnc } from '../../telnyx/resultadoLlamada';
 import { crearSeguimientoLlamada, ORIGEN_LISTA_LLAMADAS } from './crearSeguimientoLlamada';
 import { cargarConfigLlamadas } from './llamadasConfig';
 import { cicloAplicaAUsuario } from './cicloComercial';
 import { CicloLlamadaContext } from './cicloLlamadaContext';
 import { cuentaJornada, partesBogota, ventanaPorMinutos } from './llamadasVentanas';
 import {
+  accionAlCerrarVentanita,
   clasificacionCerrada,
   comentarioAlRetomar,
   contestoPendienteDeReanudar,
@@ -86,6 +87,8 @@ export default function CicloLlamadaProvider({
   const clasificacionManualRef = useRef(false);
   const comentarioAReemplazarRef = useRef(null);
   const contestoPendienteRef = useRef(false);
+  // Cambia al iniciar o cancelar el modo: lo que venía en camino del anterior ya no debe marcar.
+  const turnoModoRef = useRef(0);
 
   useEffect(() => {
     sesionRef.current = sesion;
@@ -157,6 +160,7 @@ export default function CicloLlamadaProvider({
   }, [avisarLista]);
 
   const cerrarWidget = useCallback(() => {
+    if (telnyx?.enCurso) telnyx.colgar();
     telnyx?.limpiarLlamada?.();
     setSesion(null);
     setComentarioAReemplazar(null);
@@ -177,10 +181,13 @@ export default function CicloLlamadaProvider({
     resultado,
     unificar,
     comentarioIdPrevio,
+    modo: modoAlGuardar,
   }) => {
     if (resultado === 'inexistente' || resultado === 'activa') return null;
     const sigla = resultado === 'numero_errado' ? 'LNE.' : 'LNC.';
-    const enLista = esModoLista(modoRef.current);
+    // Se fija antes de guardar: si cancelan a mitad, el intento sigue siendo de esta lista.
+    const modo = modoAlGuardar ?? modoRef.current;
+    const enLista = esModoLista(modo);
     const comentario = await crearSeguimientoLlamada({
       lead,
       sigla,
@@ -191,21 +198,21 @@ export default function CicloLlamadaProvider({
     });
     if (enLista) {
       await registrarIntentoCicloOLista({
-        modo: modoRef.current,
+        modo,
         leadId: lead.card_id,
         resultado: resultado === 'numero_errado' ? 'numero_errado' : 'lnc',
         comentarioId: comentario.id,
       });
     } else if (resultado !== 'numero_errado') {
       await registrarIntentoCicloOLista({
-        modo: modoRef.current,
+        modo,
         leadId: lead.card_id,
         resultado: 'lnc',
         comentarioId: comentario.id,
       });
     } else if (unificar) {
       await registrarIntentoCicloOLista({
-        modo: modoRef.current,
+        modo,
         leadId: lead.card_id,
         resultado: 'numero_errado',
         comentarioId: comentario.id,
@@ -215,20 +222,52 @@ export default function CicloLlamadaProvider({
     return comentario;
   }, [avisarCambio, registrarIntentoCicloOLista]);
 
+  const iniciarSesion = useCallback(async (cardId, origen) => {
+    if (!cardId) return;
+    const turno = turnoModoRef.current;
+    try {
+      const [lead, ciclo] = await Promise.all([leerLead(cardId), cicloDeLead(cardId)]);
+      if (turno !== turnoModoRef.current) return;
+      const mismoLead = String(sesionRef.current?.lead?.card_id || '') === String(cardId);
+      clasificacionManualRef.current = false;
+      const sesionNueva = {
+        lead,
+        ciclo,
+        origen: origen || (modoRef.current?.activo ? 'llamadas' : 'gestion'),
+        resultado: null,
+        alertaInexistente: false,
+        comentarioId: mismoLead ? sesionRef.current?.comentarioId || null : null,
+        intentosSesion: mismoLead ? sesionRef.current?.intentosSesion || 0 : 0,
+      };
+      sesionRef.current = sesionNueva;
+      setSesion(sesionNueva);
+    } catch (error) {
+      console.error('No se pudo abrir la sesión de llamada:', error);
+    }
+  }, []);
+
   const avanzarModo = useCallback(async (modoActual) => {
     if (!modoActual) return;
+    const turno = turnoModoRef.current;
     const siguienteIntento = modoActual.intento + 1;
     const maxIntentos = config?.intentosPorContacto || 2;
     if (modoActual.ultimoFueLnc && siguienteIntento <= maxIntentos) {
       contestoPendienteRef.current = false;
       const lead = modoActual.cola[modoActual.indice];
-      setModo({
+      const modoSiguiente = {
         ...modoActual,
         intento: siguienteIntento,
         pausado: false,
         ultimoFueLnc: false,
         ultimoFueContesto: false,
-      });
+      };
+      modoRef.current = modoSiguiente;
+      setModo(modoSiguiente);
+      if (sesionRef.current) {
+        sesionRef.current = { ...sesionRef.current, resultado: null, alertaInexistente: false };
+      }
+      await iniciarSesion(lead.card_id, 'llamadas');
+      if (turno !== turnoModoRef.current) return;
       await telnyx.llamar({
         telefono: lead.telefono,
         nombre: lead.nombre,
@@ -245,7 +284,7 @@ export default function CicloLlamadaProvider({
     }
     const lead = modoActual.cola[indice];
     const maxIntentosLead = config?.intentosPorContacto || 2;
-    setModo({
+    const modoSiguiente = {
       ...modoActual,
       indice,
       intento: intentoAlRetomar(lead, maxIntentosLead),
@@ -253,13 +292,17 @@ export default function CicloLlamadaProvider({
       comentarioLncId: comentarioAlRetomar(lead),
       ultimoFueLnc: false,
       ultimoFueContesto: false,
-    });
+    };
+    modoRef.current = modoSiguiente;
+    setModo(modoSiguiente);
+    await iniciarSesion(lead.card_id, 'llamadas');
+    if (turno !== turnoModoRef.current) return;
     await telnyx.llamar({
       telefono: lead.telefono,
       nombre: lead.nombre,
       cardId: lead.card_id,
     });
-  }, [config?.intentosPorContacto, telnyx]);
+  }, [config?.intentosPorContacto, iniciarSesion, telnyx]);
 
   const registrarCierreManual = useCallback(() => {
     clasificacionManualRef.current = true;
@@ -270,7 +313,12 @@ export default function CicloLlamadaProvider({
     const actual = sesionRef.current;
     if (!actual?.lead) return;
     if (clasificacionManualRef.current) return;
+    if (clasificacionCerrada({
+      resultado: actual.resultado,
+      alertaInexistente: actual.alertaInexistente,
+    })) return;
     procesandoRef.current = true;
+    const turno = turnoModoRef.current;
     try {
       if (clasificacionManualRef.current) return;
       const codigo = clasificarResultado(cierre);
@@ -278,6 +326,22 @@ export default function CicloLlamadaProvider({
       if (codigo === 'activa') {
         setSesion((prev) => prev ? { ...prev, resultado: 'activa', alertaInexistente: false } : prev);
         avisarCambio();
+        return;
+      }
+      if (codigo === 'bloqueada') {
+        const sesionBloqueada = {
+          ...actual,
+          resultado: 'bloqueada',
+          alertaInexistente: false,
+          avisoBloqueo: avisoBloqueoTelnyx(cierre),
+        };
+        sesionRef.current = sesionBloqueada;
+        setSesion(sesionBloqueada);
+        if (enModo) {
+          const modoPausado = { ...modoRef.current, pausado: true };
+          modoRef.current = modoPausado;
+          setModo(modoPausado);
+        }
         return;
       }
       if (codigo === 'inexistente') {
@@ -296,12 +360,15 @@ export default function CicloLlamadaProvider({
           unificar,
           comentarioIdPrevio: previo,
         });
-        setSesion((prev) => prev ? {
-          ...prev,
+        if (turno !== turnoModoRef.current) return;
+        const sesionCerrada = {
+          ...actual,
           resultado: codigo,
-          comentarioId: comentario?.id || prev.comentarioId,
-          intentosSesion: prev.origen === 'gestion' ? intento : prev.intentosSesion,
-        } : prev);
+          comentarioId: comentario?.id || actual.comentarioId,
+          intentosSesion: actual.origen === 'gestion' ? intento : actual.intentosSesion,
+        };
+        sesionRef.current = sesionCerrada;
+        setSesion(sesionCerrada);
         if (enModo) {
           const modoActual = {
             ...modoRef.current,
@@ -323,26 +390,6 @@ export default function CicloLlamadaProvider({
     return () => telnyx?.registrarCierre?.(null);
   }, [procesarCierre, telnyx]);
 
-  const iniciarSesion = useCallback(async (cardId, origen) => {
-    if (!cardId) return;
-    try {
-      const [lead, ciclo] = await Promise.all([leerLead(cardId), cicloDeLead(cardId)]);
-      const mismoLead = String(sesionRef.current?.lead?.card_id || '') === String(cardId);
-      clasificacionManualRef.current = false;
-      setSesion({
-        lead,
-        ciclo,
-        origen: origen || (modoRef.current?.activo ? 'llamadas' : 'gestion'),
-        resultado: null,
-        alertaInexistente: false,
-        comentarioId: mismoLead ? sesionRef.current?.comentarioId || null : null,
-        intentosSesion: mismoLead ? sesionRef.current?.intentosSesion || 0 : 0,
-      });
-    } catch (error) {
-      console.error('No se pudo abrir la sesión de llamada:', error);
-    }
-  }, []);
-
   const sacarVentanaDesdeGesto = useCallback(() => {
     telnyx?.sacarVentana?.({ desdeGesto: true });
   }, [telnyx]);
@@ -358,7 +405,7 @@ export default function CicloLlamadaProvider({
     contestoPendienteRef.current = false;
     const lead = cola[0];
     const maxIntentos = config?.intentosPorContacto || 2;
-    setModo({
+    const modoNuevo = {
       activo: true,
       pausado: false,
       cola,
@@ -369,8 +416,13 @@ export default function CicloLlamadaProvider({
       ultimoFueContesto: false,
       tipo: opciones.tipo === 'lista' ? 'lista' : 'ciclo',
       listaId: opciones.tipo === 'lista' ? opciones.listaId : null,
-    });
+    };
+    turnoModoRef.current += 1;
+    const turno = turnoModoRef.current;
+    modoRef.current = modoNuevo;
+    setModo(modoNuevo);
     await iniciarSesion(lead.card_id, 'llamadas');
+    if (turno !== turnoModoRef.current) return;
     await telnyx.llamar({
       telefono: lead.telefono,
       nombre: lead.nombre,
@@ -384,39 +436,75 @@ export default function CicloLlamadaProvider({
       ultimoFueContesto: contestoPendienteRef.current || modoRef.current?.ultimoFueContesto,
       resultado: sesionRef.current?.resultado,
     })) return;
+    turnoModoRef.current += 1;
     const actual = sesionRef.current;
+    const modoAlCancelar = modoRef.current;
+    const intento = intentoActual();
+    const previo = comentarioPrevio();
     const enLlamada = llamadaSigueEnCurso(telnyx?.status);
+    const yaCerrada = clasificacionCerrada({
+      resultado: actual?.resultado,
+      alertaInexistente: actual?.alertaInexistente,
+    });
+    const debeGuardar = enLlamada
+      && actual?.lead
+      && !yaCerrada
+      && !actual.alertaInexistente
+      && !procesandoRef.current;
     if (enLlamada) {
       registrarCierreManual();
       if (telnyx?.enCurso) telnyx.colgar();
-      const yaCerrada = clasificacionCerrada({
-        resultado: actual?.resultado,
-        alertaInexistente: actual?.alertaInexistente,
-      });
-      if (actual?.lead && !yaCerrada && !actual.alertaInexistente && !procesandoRef.current) {
-        procesandoRef.current = true;
-        try {
-          const intento = intentoActual();
-          const previo = comentarioPrevio();
-          await guardarResultado({
-            lead: actual.lead,
-            resultado: 'cancelo_modo',
-            unificar: debeUnificarSeguimiento({ intento, comentarioId: previo }),
-            comentarioIdPrevio: previo,
-          });
-        } catch (error) {
-          console.error('No se pudo dejar el seguimiento al cancelar el modo llamada:', error);
-        } finally {
-          procesandoRef.current = false;
-        }
-      }
     } else if (telnyx?.enCurso) {
       telnyx.colgar();
     }
     contestoPendienteRef.current = false;
+    modoRef.current = null;
     setModo(null);
     cerrarWidget();
+    if (!debeGuardar) return;
+    procesandoRef.current = true;
+    try {
+      await guardarResultado({
+        lead: actual.lead,
+        resultado: 'cancelo_modo',
+        unificar: debeUnificarSeguimiento({ intento, comentarioId: previo }),
+        comentarioIdPrevio: previo,
+        modo: modoAlCancelar,
+      });
+    } catch (error) {
+      console.error('No se pudo dejar el seguimiento al cancelar el modo llamada:', error);
+    } finally {
+      procesandoRef.current = false;
+    }
   }, [cerrarWidget, comentarioPrevio, guardarResultado, intentoActual, registrarCierreManual, telnyx]);
+
+  const cerrarDesdeVentanita = useCallback(() => {
+    const accion = accionAlCerrarVentanita({
+      modoActivo: Boolean(modoRef.current?.activo),
+      puedeCancelar: puedeCancelarModo({
+        modoActivo: modoRef.current?.activo,
+        ultimoFueContesto: contestoPendienteRef.current || modoRef.current?.ultimoFueContesto,
+        resultado: sesionRef.current?.resultado,
+      }),
+    });
+    if (accion === 'cancelar_modo') {
+      cancelarModo();
+      return;
+    }
+    if (accion === 'cerrar_widget') cerrarWidget();
+  }, [cancelarModo, cerrarWidget]);
+  const cerrarDesdeVentanitaRef = useRef(cerrarDesdeVentanita);
+  cerrarDesdeVentanitaRef.current = cerrarDesdeVentanita;
+
+  const registrarCierreVentanita = telnyx?.registrarCierreVentanita;
+  useEffect(() => {
+    if (!cicloUsuario) {
+      registrarCierreVentanita?.(null);
+      return undefined;
+    }
+    registrarCierreVentanita?.(() => cerrarDesdeVentanitaRef.current());
+    return () => registrarCierreVentanita?.(null);
+  }, [cicloUsuario, registrarCierreVentanita]);
 
   const reanudarModo = useCallback(async () => {
     const actual = modoRef.current;
@@ -552,6 +640,7 @@ export default function CicloLlamadaProvider({
   const marcarResultadoYSeguir = useCallback(async (resultado) => {
     const actual = sesionRef.current;
     if (!actual?.lead) return;
+    const turno = turnoModoRef.current;
     registrarCierreManual();
     if (telnyx?.enCurso) telnyx.colgar();
     const intento = intentoActual();
@@ -575,6 +664,7 @@ export default function CicloLlamadaProvider({
         console.error('El seguimiento de número errado quedó guardado, pero la fase no cambió:', error);
       });
     }
+    if (turno !== turnoModoRef.current) return;
     setSesion((prev) => prev ? {
       ...prev,
       resultado,
@@ -678,6 +768,7 @@ export default function CicloLlamadaProvider({
       muted={telnyx?.muted}
       duracion={telnyx?.startedAt ? formatearDuracion(Math.max(0, (telnyx.ahora || Date.now()) - telnyx.startedAt)) : '00:00'}
       alertaInexistente={Boolean(sesion?.alertaInexistente)}
+      avisoBloqueo={sesion?.resultado === 'bloqueada' ? sesion.avisoBloqueo : ''}
       origen={origen}
       mostrarCancelarModo={Boolean(modo?.activo)}
       cancelarDeshabilitado={!puedeCancelarModo({
@@ -710,13 +801,7 @@ export default function CicloLlamadaProvider({
       countdown={modo?.activo && modo?.tipo !== 'lista' ? cuentaModo.restante : ''}
       onMute={telnyx?.toggleMute}
       onColgar={colgarYPausar}
-      onCerrar={() => {
-        if (modo?.activo) {
-          cancelarModo();
-          return;
-        }
-        cerrarWidget();
-      }}
+      onCerrar={cerrarDesdeVentanita}
       onContesto={marcarContesto}
       onNoContesto={() => marcarResultadoYSeguir('no_contesto')}
       onBuzon={() => marcarResultadoYSeguir('buzon')}
