@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import {
   Calendar,
   CalendarRange,
+  Check,
   ChevronDown,
   Flag,
   Flame,
   Globe,
-  MessageSquare,
   Search,
   Tag,
   UserPlus,
@@ -16,11 +16,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../../../supabaseClient';
 import { toFechaISOLocal } from '../../../../utils/pitchRange';
-import { filtrarCategoriasSeguimiento } from '../../categoriaFilter';
-import { etiquetaMes } from '../Informe/informeFiltros';
+import { resolverFechaGestion } from '../../fetchMatriculaHistorial';
+import { formatoConteoLeads } from '../../paisFilter';
+import { etiquetaMes, parseInformeDates } from '../Informe/informeFiltros';
 import FilterPanel from '../FilterPanel';
 import FiltroDia from '../FiltroDia';
-import { buscarLeadsParaLista, cargarCatalogosLista } from './consultaLeadsLista';
+import { BOTONES_LISTA, filtrarLista } from './filtrosLista';
+import { idsEnCicloAbierto, leadsDeComercial } from './lecturasLista';
 import {
   comercialDeLista,
   filtrosListaVacios,
@@ -29,7 +31,6 @@ import {
   nombreListaLimpio,
   nombreListaValido,
 } from './listasLlamadas';
-import { crearMemoriaLista, idsEnCicloAbierto } from './lecturasLista';
 import { mensajeErrorLista } from './listasApi';
 
 const PILL = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border';
@@ -37,24 +38,24 @@ const PILL_IDLE = 'bg-white text-slate-600 border-slate-200 hover:border-[#1717A
 const PILL_ON = 'bg-[#1717AF] text-white border-[#1717AF] shadow-md shadow-[#1717AF]/20';
 const CAPA_MENU = 90;
 
+const MENUS_ATRIBUTO = [
+  { campo: 'tags', icono: <Tag size={16} />, nombre: 'Tags', todos: 'Todos los tags', buscar: 'Buscar tag...' },
+  { campo: 'fuentes', icono: <Globe size={16} />, nombre: 'Fuente', todos: 'Todas las fuentes', buscar: 'Buscar fuente...' },
+  { campo: 'paises', icono: <Flag size={16} />, nombre: 'País', todos: 'Todos los países', buscar: 'Buscar país...', ancho: 280 },
+  { campo: 'referidos', icono: <UserPlus size={16} />, nombre: 'Referido por', todos: 'Todos los referidos', buscar: 'Buscar referido...', ancho: 280 },
+];
+
 function coincideTexto(valor, busqueda) {
   if (!busqueda) return true;
   return String(valor || '').toLowerCase().includes(busqueda.trim().toLowerCase());
 }
 
-function FiltroMenu({
-  icon,
-  label,
-  activo,
-  abierto,
-  onToggle,
-  onClear,
-  busqueda,
-  onBusqueda,
-  placeholderBusqueda,
-  ancho = 240,
-  children,
-}) {
+function etiquetaVarios(elegidos, { todos, plural, nombre }) {
+  if (!elegidos.length) return todos;
+  return elegidos.length === 1 ? nombre(elegidos[0]) : `${elegidos.length} ${plural}`;
+}
+
+function FiltroMenu({ icon, label, activo, abierto, onToggle, onClear, ancho = 240, children }) {
   const caja = useRef(null);
 
   useEffect(() => {
@@ -101,40 +102,79 @@ function FiltroMenu({
           className="filter-dropdown flex max-h-72 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white py-2 shadow-xl"
           style={{ zIndex: CAPA_MENU }}
         >
-          {onBusqueda ? (
-            <div className="border-b border-slate-100 p-2">
-              <div className="relative">
-                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={busqueda}
-                  onChange={(event) => onBusqueda(event.target.value)}
-                  onClick={(event) => event.stopPropagation()}
-                  placeholder={placeholderBusqueda}
-                  autoFocus
-                  className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:border-[#1717AF] focus:outline-none focus:ring-1 focus:ring-[#1717AF]/30"
-                />
-              </div>
-            </div>
-          ) : null}
-          <div className="overflow-y-auto">{children}</div>
+          {children}
         </FilterPanel>
       ) : null}
     </div>
   );
 }
 
-function OpcionMenu({ activa, onClick, children }) {
+// `varios` pone el checkbox: se pueden marcar varias y el menú sigue abierto.
+function Opciones({ opciones, elegidos, onElegir, varios = false, todos, onTodos, buscar, aviso }) {
+  const [busqueda, setBusqueda] = useState('');
+  const visibles = opciones.filter((opcion) => coincideTexto(opcion.label, busqueda));
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`w-full px-4 py-2.5 text-left text-sm transition-colors ${
-        activa ? 'bg-[#1717AF]/10 font-medium text-[#1717AF]' : 'text-slate-600 hover:bg-slate-50'
-      }`}
-    >
-      {children}
-    </button>
+    <>
+      {buscar ? (
+        <div className="border-b border-slate-100 p-2">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(event) => setBusqueda(event.target.value)}
+              placeholder={buscar}
+              autoFocus
+              className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:border-[#1717AF] focus:outline-none focus:ring-1 focus:ring-[#1717AF]/30"
+            />
+          </div>
+        </div>
+      ) : null}
+      <div className="overflow-y-auto">
+        {todos && !busqueda ? (
+          <button
+            type="button"
+            onClick={onTodos}
+            className={`w-full border-b border-slate-100 px-4 py-2.5 text-left text-sm transition-colors ${
+              elegidos.length ? 'text-slate-600 hover:bg-slate-50' : 'bg-[#1717AF]/10 font-medium text-[#1717AF]'
+            }`}
+          >
+            {todos}
+          </button>
+        ) : null}
+        {visibles.length ? visibles.map(({ valor, label, cantidad }) => {
+          const marcada = elegidos.includes(valor);
+          return (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={marcada}
+              onClick={() => onElegir(valor)}
+              className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors ${
+                marcada ? 'bg-[#1717AF]/5 font-medium text-[#1717AF]' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {varios ? (
+                <span className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-2 transition-colors ${
+                  marcada ? 'border-[#1717AF] bg-[#1717AF]' : 'border-slate-300'
+                }`}>
+                  {marcada ? <Check size={10} className="text-white" /> : null}
+                </span>
+              ) : null}
+              <span className="truncate">{label}</span>
+              {cantidad == null ? null : (
+                <span className={`ml-auto shrink-0 text-xs tabular-nums ${marcada ? 'text-[#1717AF]/70' : 'text-slate-400'}`}>
+                  ({formatoConteoLeads(cantidad)})
+                </span>
+              )}
+            </button>
+          );
+        }) : (
+          <p className="px-4 py-3 text-center text-xs text-slate-400">{aviso || 'Sin resultados'}</p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -172,120 +212,147 @@ function periodosMartes() {
   return periodos.reverse();
 }
 
-export default function ModalCrearLista({
-  abierto,
+function alternarValor(lista, valor) {
+  return lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor];
+}
+
+// El contenido existe solo mientras está abierto: cada apertura arranca limpia.
+export default function ModalCrearLista({ abierto, ...props }) {
+  return abierto ? <ContenidoCrearLista {...props} /> : null;
+}
+
+function ContenidoCrearLista({
   onClose,
   onGenerar,
   comerciales = [],
-  monthConfigs = {},
+  monthConfigs,
   puedeVerTodos = false,
   userEmail,
   comercialInicial = '',
-  etapasFunnel = { etapas: [] },
+  etapasFunnel,
 }) {
-  const [filtros, setFiltros] = useState(() => filtrosListaVacios(comercialInicial));
+  const [filtros, setFiltros] = useState(() => filtrosListaVacios(puedeVerTodos ? comercialInicial : userEmail));
   const [nombre, setNombre] = useState('');
   const [menu, setMenu] = useState(null);
-  const [busquedas, setBusquedas] = useState({});
-  const [catalogos, setCatalogos] = useState({ categorias: [], tags: [], fuentes: [], paises: [], referidos: [] });
-  const [leads, setLeads] = useState([]);
-  const [cargando, setCargando] = useState(false);
+  const [memoria] = useState(() => new Map());
+  const [carga, setCarga] = useState({});
+  const [matriculas, setMatriculas] = useState({});
   const [generando, setGenerando] = useState(false);
-  const [error, setError] = useState('');
-  const memoria = useRef(null);
+  const [errorGenerar, setErrorGenerar] = useState('');
   const hoy = toFechaISOLocal(new Date());
-  const periodos = useMemo(() => periodosMartes(), []);
+
+  const comercialLista = comercialDeLista({ puedeVerTodos, comercial: filtros.comercial, userEmail });
 
   useEffect(() => {
-    if (!abierto) return undefined;
-    setFiltros(filtrosListaVacios(puedeVerTodos ? comercialInicial : userEmail));
-    setNombre('');
-    setMenu(null);
-    setBusquedas({});
-    setError('');
-    memoria.current = crearMemoriaLista();
-    idsEnCicloAbierto(supabase, memoria.current).catch(() => {});
-    cargarCatalogosLista(supabase).then(setCatalogos).catch(() => {});
-    return undefined;
-  }, [abierto, comercialInicial, puedeVerTodos, userEmail]);
+    idsEnCicloAbierto(supabase, memoria).catch(() => {});
+  }, [memoria]);
 
+  // Los leads del comercial se leen una vez. Filtrar y contar pasa en memoria.
   useEffect(() => {
-    if (!abierto) return undefined;
-    const control = new AbortController();
-    const { signal } = control;
-    setCargando(true);
-    const timer = setTimeout(() => {
-      buscarLeadsParaLista(supabase, {
-        filtros,
-        userEmail,
-        puedeVerTodos,
-        monthConfigs,
-        memoria: memoria.current,
-        signal,
-      })
-        .then((filas) => {
-          if (signal.aborted) return;
-          setLeads(filas);
-          setError('');
-        })
-        .catch((err) => {
-          if (signal.aborted) return;
-          setLeads([]);
-          setError(mensajeErrorLista(err));
-        })
-        .finally(() => {
-          if (!signal.aborted) setCargando(false);
-        });
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      control.abort();
-    };
-  }, [abierto, filtros, userEmail, puedeVerTodos, monthConfigs]);
+    if (!comercialLista) return undefined;
+    let vigente = true;
+    leadsDeComercial(supabase, comercialLista, memoria)
+      .then((leads) => ({ leads, ahora: Date.now() }), (err) => ({ error: mensajeErrorLista(err) }))
+      .then((lectura) => {
+        if (vigente) setCarga({ comercial: comercialLista, ...lectura });
+      });
+    return () => { vigente = false; };
+  }, [comercialLista, memoria]);
+
+  const { selectedDia, selectedPeriodo, selectedMes } = filtros;
+  const fechas = useMemo(
+    () => parseInformeDates({ selectedDia, selectedPeriodo, selectedMes, monthConfigs }),
+    [selectedDia, selectedPeriodo, selectedMes, monthConfigs],
+  );
+  const porActualizacion = filtros.dateFilterField === 'updated_at';
+
+  // La fecha de una matrícula sale del historial: es lo único que se pide al filtrar.
+  useEffect(() => {
+    if (!porActualizacion || !fechas.rangos.length) return undefined;
+    let vigente = true;
+    resolverFechaGestion(supabase, { dateFilterField: 'updated_at', ...fechas })
+      .then(({ matriculaIds }) => ({ ids: new Set(matriculaIds) }), (err) => ({ error: mensajeErrorLista(err) }))
+      .then((lectura) => {
+        if (vigente) setMatriculas({ fechas, ...lectura });
+      });
+    return () => { vigente = false; };
+  }, [porActualizacion, fechas]);
+
+  const opcionesMes = useMemo(() => mesesRecientes().map((mes) => ({
+    ...mes,
+    rangos: parseInformeDates({ selectedMes: mes.valor, monthConfigs }).rangos,
+  })), [monthConfigs]);
+  const opcionesPeriodo = useMemo(() => periodosMartes().map((periodo) => ({
+    ...periodo,
+    rangos: parseInformeDates({ selectedPeriodo: periodo.valor }).rangos,
+  })), []);
+
+  const base = carga.comercial === comercialLista ? carga : {};
+  const faltaHistorial = porActualizacion && fechas.rangos.length > 0;
+  const historial = matriculas.fechas === fechas ? matriculas : {};
+  const errorLectura = base.error || (faltaHistorial && historial.error) || '';
+  const idsMatricula = faltaHistorial ? historial.ids : undefined;
+  const listo = Boolean(base.leads) && (!faltaHistorial || Boolean(idsMatricula));
+
+  const resultado = useMemo(() => (listo ? filtrarLista(base.leads, filtros, {
+    rangos: fechas.rangos,
+    idsMatricula,
+    opcionesFecha: [...opcionesMes, ...opcionesPeriodo],
+    ahora: base.ahora,
+  }) : null), [listo, base.leads, base.ahora, filtros, fechas, idsMatricula, opcionesMes, opcionesPeriodo]);
+
+  const leads = resultado?.leads || [];
+  const cargando = Boolean(comercialLista) && !resultado && !errorLectura;
+  const error = errorGenerar || errorLectura;
 
   const setCampo = (campo, valor) => setFiltros((prev) => ({ ...prev, [campo]: valor }));
-  const toggleLista = (campo, valor) => {
-    setFiltros((prev) => {
-      const actual = prev[campo] || [];
-      const next = actual.includes(valor) ? actual.filter((item) => item !== valor) : [...actual, valor];
-      return { ...prev, [campo]: next };
-    });
-  };
-
-  const comercialLista = comercialDeLista({
-    puedeVerTodos,
-    comercial: filtros.comercial,
-    userEmail,
+  const alternar = (campo, valor) => setFiltros((prev) => ({ ...prev, [campo]: alternarValor(prev[campo], valor) }));
+  // Día, periodo y mes se reemplazan entre sí: solo manda uno.
+  const setFecha = (cambio) => setFiltros((prev) => ({
+    ...prev, selectedDia: null, selectedPeriodo: [], selectedMes: [], ...cambio,
+  }));
+  const propsMenu = (nombreMenu) => ({
+    abierto: menu === nombreMenu,
+    onToggle: (valor) => setMenu(valor ? nombreMenu : null),
   });
+
   const comercialLabel = comerciales.find((item) => item.email === comercialLista)?.nombre
     || comercialLista
     || 'Elige el comercial';
   const etapas = etapasFunnel?.etapas || [];
-  const categoriasFiltradas = useMemo(
-    () => filtrarCategoriasSeguimiento(catalogos.categorias, busquedas.categoria || ''),
-    [catalogos.categorias, busquedas.categoria],
-  );
-  const setBusquedaMenu = (campo, valor) => setBusquedas((prev) => ({ ...prev, [campo]: valor }));
-  const abrirMenu = (menuNombre, valor) => {
-    setMenu(valor ? menuNombre : null);
-    if (!valor) setBusquedas((prev) => ({ ...prev, [menuNombre]: '' }));
+  const nombreEtapa = (id) => etapas.find((etapa) => etapa.id === id)?.label || id;
+  const lugarEtapa = (id) => {
+    const lugar = etapas.findIndex((etapa) => etapa.id === id);
+    return lugar < 0 ? etapas.length : lugar;
   };
-
-  if (!abierto) return null;
+  const opcionesDe = (campo) => (resultado?.opciones[campo] || [])
+    .map(({ value, count }) => ({ valor: value, label: value, cantidad: count }));
+  const opcionesEtapa = opcionesDe('etapas')
+    .map((opcion) => ({ ...opcion, label: nombreEtapa(opcion.valor) }))
+    .sort((a, b) => lugarEtapa(a.valor) - lugarEtapa(b.valor));
+  // Por actualización los meses y periodos salen todos, sin cantidad.
+  const conCantidad = (opciones, elegidos) => (resultado?.fechas
+    ? opciones
+      .map((opcion) => ({ ...opcion, cantidad: resultado.fechas.get(opcion.valor) || 0 }))
+      .filter((opcion) => opcion.cantidad > 0 || elegidos.includes(opcion.valor))
+    : opciones);
+  let aviso = '';
+  if (!comercialLista) aviso = 'Elige primero el comercial';
+  else if (cargando) aviso = 'Cargando…';
 
   const motivo = motivoNoGenerar({
     nombre,
     comercial: comercialLista,
     cargando,
     total: leads.length,
-    hayError: Boolean(error),
+    hayError: Boolean(errorLectura),
   });
   const puedeGenerar = !motivo && !generando;
 
   const generar = async () => {
     if (!puedeGenerar) return;
     setGenerando(true);
-    setError('');
+    setErrorGenerar('');
     try {
       await onGenerar?.({
         filtros,
@@ -294,7 +361,7 @@ export default function ModalCrearLista({
         comercialEmail: comercialLista,
       });
     } catch (err) {
-      setError(mensajeErrorLista(err));
+      setErrorGenerar(mensajeErrorLista(err));
     } finally {
       setGenerando(false);
     }
@@ -339,282 +406,150 @@ export default function ModalCrearLista({
           </label>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Search size={16} className="text-slate-400" />
-              </div>
-              <input
-                type="text"
-                value={filtros.busqueda}
-                onChange={(event) => setCampo('busqueda', event.target.value)}
-                placeholder="Buscar lead..."
-                className={`w-56 rounded-xl border py-2.5 pl-9 pr-8 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#1717AF]/20 ${
-                  filtros.busqueda
-                    ? 'border-[#1717AF] bg-[#1717AF]/5 text-slate-700'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                }`}
-              />
-            </div>
-
             {puedeVerTodos ? (
               <FiltroMenu
+                {...propsMenu('comercial')}
                 icon={<Users size={16} />}
                 label={comercialLabel}
                 activo={Boolean(filtros.comercial)}
-                abierto={menu === 'comercial'}
-                onToggle={(valor) => abrirMenu('comercial', valor)}
-                busqueda={busquedas.comercial || ''}
-                onBusqueda={(valor) => setBusquedaMenu('comercial', valor)}
-                placeholderBusqueda="Buscar comercial..."
                 ancho={280}
               >
-                {comerciales.filter((item) => coincideTexto(item.nombre || item.email, busquedas.comercial)).map((item) => (
-                  <OpcionMenu
-                    key={item.email}
-                    activa={filtros.comercial === item.email}
-                    onClick={() => { setCampo('comercial', item.email); setMenu(null); }}
-                  >
-                    {item.nombre || item.email}
-                  </OpcionMenu>
-                ))}
+                <Opciones
+                  opciones={comerciales.map((item) => ({ valor: item.email, label: item.nombre || item.email }))}
+                  elegidos={[filtros.comercial]}
+                  onElegir={(valor) => { setCampo('comercial', valor); setMenu(null); }}
+                  buscar="Buscar comercial..."
+                />
               </FiltroMenu>
             ) : null}
 
             <FiltroMenu
+              {...propsMenu('campoFecha')}
               icon={<Calendar size={16} />}
-              label={filtros.dateFilterField === 'updated_at' ? 'Actualización' : 'Creación'}
-              activo={filtros.dateFilterField === 'updated_at'}
-              abierto={menu === 'campoFecha'}
-              onToggle={(valor) => abrirMenu('campoFecha', valor)}
+              label={porActualizacion ? 'Actualización' : 'Creación'}
+              activo={porActualizacion}
             >
-              <OpcionMenu activa={filtros.dateFilterField === 'created_at'} onClick={() => { setCampo('dateFilterField', 'created_at'); setMenu(null); }}>
-                Creación
-              </OpcionMenu>
-              <OpcionMenu activa={filtros.dateFilterField === 'updated_at'} onClick={() => { setCampo('dateFilterField', 'updated_at'); setMenu(null); }}>
-                Actualización
-              </OpcionMenu>
+              <Opciones
+                opciones={[{ valor: 'created_at', label: 'Creación' }, { valor: 'updated_at', label: 'Actualización' }]}
+                elegidos={[filtros.dateFilterField]}
+                onElegir={(valor) => { setCampo('dateFilterField', valor); setMenu(null); }}
+              />
             </FiltroMenu>
 
             <FiltroMenu
+              {...propsMenu('mes')}
               icon={<Calendar size={16} />}
-              label={filtros.selectedMes ? etiquetaMes(filtros.selectedMes) : 'Todos los meses'}
-              activo={Boolean(filtros.selectedMes)}
-              abierto={menu === 'mes'}
-              onToggle={(valor) => abrirMenu('mes', valor)}
-              onClear={() => setCampo('selectedMes', null)}
+              label={etiquetaVarios(selectedMes, { todos: 'Todos los meses', plural: 'meses', nombre: etiquetaMes })}
+              activo={selectedMes.length > 0}
+              onClear={() => setCampo('selectedMes', [])}
             >
-              <OpcionMenu activa={!filtros.selectedMes} onClick={() => { setCampo('selectedMes', null); setMenu(null); }}>
-                Todos los meses
-              </OpcionMenu>
-              {mesesRecientes().map((mes) => (
-                <OpcionMenu
-                  key={mes.valor}
-                  activa={filtros.selectedMes === mes.valor}
-                  onClick={() => {
-                    setFiltros((prev) => ({ ...prev, selectedMes: mes.valor, selectedPeriodo: null, selectedDia: null }));
-                    setMenu(null);
-                  }}
-                >
-                  {mes.label}
-                </OpcionMenu>
-              ))}
+              <Opciones
+                varios
+                opciones={conCantidad(opcionesMes, selectedMes)}
+                elegidos={selectedMes}
+                onElegir={(valor) => setFecha({ selectedMes: alternarValor(selectedMes, valor) })}
+                todos="Todos los meses"
+                onTodos={() => setCampo('selectedMes', [])}
+                aviso={aviso}
+              />
             </FiltroMenu>
 
             <FiltroMenu
+              {...propsMenu('periodo')}
               icon={<CalendarRange size={16} />}
-              label={periodos.find((periodo) => periodo.valor === filtros.selectedPeriodo)?.label || 'Todos los periodos'}
-              activo={Boolean(filtros.selectedPeriodo)}
-              abierto={menu === 'periodo'}
-              onToggle={(valor) => abrirMenu('periodo', valor)}
-              onClear={() => setCampo('selectedPeriodo', null)}
+              label={etiquetaVarios(selectedPeriodo, {
+                todos: 'Todos los periodos',
+                plural: 'periodos',
+                nombre: (valor) => opcionesPeriodo.find((periodo) => periodo.valor === valor)?.label,
+              })}
+              activo={selectedPeriodo.length > 0}
+              onClear={() => setCampo('selectedPeriodo', [])}
               ancho={256}
             >
-              <OpcionMenu activa={!filtros.selectedPeriodo} onClick={() => { setCampo('selectedPeriodo', null); setMenu(null); }}>
-                Todos los periodos
-              </OpcionMenu>
-              {periodos.map((periodo) => (
-                <OpcionMenu
-                  key={periodo.valor}
-                  activa={filtros.selectedPeriodo === periodo.valor}
-                  onClick={() => {
-                    setFiltros((prev) => ({ ...prev, selectedPeriodo: periodo.valor, selectedMes: null, selectedDia: null }));
-                    setMenu(null);
-                  }}
-                >
-                  {periodo.label}
-                </OpcionMenu>
-              ))}
+              <Opciones
+                varios
+                opciones={conCantidad(opcionesPeriodo, selectedPeriodo)}
+                elegidos={selectedPeriodo}
+                onElegir={(valor) => setFecha({ selectedPeriodo: alternarValor(selectedPeriodo, valor) })}
+                todos="Todos los periodos"
+                onTodos={() => setCampo('selectedPeriodo', [])}
+                aviso={aviso}
+              />
             </FiltroMenu>
 
             <FiltroDia
-              value={typeof filtros.selectedDia === 'string' ? filtros.selectedDia : filtros.selectedDia?.start}
+              {...propsMenu('dia')}
+              value={selectedDia}
               hoy={hoy}
-              abierto={menu === 'dia'}
               limpiarCon={null}
-              zIndex={90}
-              onToggle={(valor) => abrirMenu('dia', valor)}
-              onChange={(iso) => {
-                setFiltros((prev) => ({
-                  ...prev,
-                  selectedDia: iso || null,
-                  selectedMes: iso ? null : prev.selectedMes,
-                  selectedPeriodo: iso ? null : prev.selectedPeriodo,
-                }));
-              }}
+              zIndex={CAPA_MENU}
+              onChange={(iso) => (iso ? setFecha({ selectedDia: iso }) : setCampo('selectedDia', null))}
             />
 
             <FiltroMenu
+              {...propsMenu('etapas')}
               icon={<Tag size={16} />}
-              label={filtros.etapas.length ? `${filtros.etapas.length} etapa${filtros.etapas.length > 1 ? 's' : ''}` : 'Todas las etapas'}
+              label={etiquetaVarios(filtros.etapas, { todos: 'Todas las etapas', plural: 'etapas', nombre: nombreEtapa })}
               activo={filtros.etapas.length > 0}
-              abierto={menu === 'etapa'}
-              onToggle={(valor) => abrirMenu('etapa', valor)}
               onClear={() => setCampo('etapas', [])}
             >
-              {etapas.map((etapa) => (
-                <OpcionMenu
-                  key={etapa.id}
-                  activa={filtros.etapas.includes(etapa.id)}
-                  onClick={() => toggleLista('etapas', etapa.id)}
-                >
-                  {etapa.label}
-                </OpcionMenu>
-              ))}
+              <Opciones
+                varios
+                opciones={opcionesEtapa}
+                elegidos={filtros.etapas}
+                onElegir={(valor) => alternar('etapas', valor)}
+                todos="Todas las etapas"
+                onTodos={() => setCampo('etapas', [])}
+                aviso={aviso}
+              />
             </FiltroMenu>
 
-            <FiltroMenu
-              icon={<Tag size={16} />}
-              label={filtros.tags.length ? `Tags (${filtros.tags.length})` : 'Tags'}
-              activo={filtros.tags.length > 0}
-              abierto={menu === 'tag'}
-              onToggle={(valor) => abrirMenu('tag', valor)}
-              onClear={() => setCampo('tags', [])}
-              busqueda={busquedas.tag || ''}
-              onBusqueda={(valor) => setBusquedaMenu('tag', valor)}
-              placeholderBusqueda="Buscar tag..."
-            >
-              {catalogos.tags.filter((tag) => coincideTexto(tag, busquedas.tag)).map((tag) => (
-                <OpcionMenu key={tag} activa={filtros.tags.includes(tag)} onClick={() => toggleLista('tags', tag)}>
-                  {tag}
-                </OpcionMenu>
-              ))}
-            </FiltroMenu>
-
-            <FiltroMenu
-              icon={<Globe size={16} />}
-              label={filtros.fuentes.length ? `Fuente (${filtros.fuentes.length})` : 'Fuente'}
-              activo={filtros.fuentes.length > 0}
-              abierto={menu === 'fuente'}
-              onToggle={(valor) => abrirMenu('fuente', valor)}
-              onClear={() => setCampo('fuentes', [])}
-              busqueda={busquedas.fuente || ''}
-              onBusqueda={(valor) => setBusquedaMenu('fuente', valor)}
-              placeholderBusqueda="Buscar fuente..."
-            >
-              {catalogos.fuentes.filter((fuente) => coincideTexto(fuente, busquedas.fuente)).map((fuente) => (
-                <OpcionMenu key={fuente} activa={filtros.fuentes.includes(fuente)} onClick={() => toggleLista('fuentes', fuente)}>
-                  {fuente}
-                </OpcionMenu>
-              ))}
-            </FiltroMenu>
-
-            <FiltroMenu
-              icon={<Flag size={16} />}
-              label={filtros.paises.length ? `País (${filtros.paises.length})` : 'País'}
-              activo={filtros.paises.length > 0}
-              abierto={menu === 'pais'}
-              onToggle={(valor) => abrirMenu('pais', valor)}
-              onClear={() => setCampo('paises', [])}
-              busqueda={busquedas.pais || ''}
-              onBusqueda={(valor) => setBusquedaMenu('pais', valor)}
-              placeholderBusqueda="Buscar país..."
-              ancho={280}
-            >
-              {catalogos.paises.filter((pais) => coincideTexto(pais, busquedas.pais)).map((pais) => (
-                <OpcionMenu key={pais} activa={filtros.paises.includes(pais)} onClick={() => toggleLista('paises', pais)}>
-                  {pais}
-                </OpcionMenu>
-              ))}
-            </FiltroMenu>
-
-            <FiltroMenu
-              icon={<UserPlus size={16} />}
-              label={filtros.referido || 'Referido por'}
-              activo={Boolean(filtros.referido)}
-              abierto={menu === 'referido'}
-              onToggle={(valor) => abrirMenu('referido', valor)}
-              onClear={() => setCampo('referido', '')}
-              busqueda={busquedas.referido || ''}
-              onBusqueda={(valor) => setBusquedaMenu('referido', valor)}
-              placeholderBusqueda="Buscar referido..."
-            >
-              <OpcionMenu activa={!filtros.referido} onClick={() => { setCampo('referido', ''); setMenu(null); }}>
-                Todos
-              </OpcionMenu>
-              {catalogos.referidos.filter((referido) => coincideTexto(referido, busquedas.referido)).map((referido) => (
-                <OpcionMenu
-                  key={referido}
-                  activa={filtros.referido === referido}
-                  onClick={() => { setCampo('referido', referido); setMenu(null); }}
-                >
-                  {referido}
-                </OpcionMenu>
-              ))}
-            </FiltroMenu>
-
-            <FiltroMenu
-              icon={<MessageSquare size={16} />}
-              label={filtros.categoria || 'Categoría seguimiento'}
-              activo={Boolean(filtros.categoria)}
-              abierto={menu === 'categoria'}
-              onToggle={(valor) => abrirMenu('categoria', valor)}
-              onClear={() => setCampo('categoria', '')}
-              busqueda={busquedas.categoria || ''}
-              onBusqueda={(valor) => setBusquedaMenu('categoria', valor)}
-              placeholderBusqueda="Buscar categoría..."
-              ancho={288}
-            >
-              <OpcionMenu activa={!filtros.categoria} onClick={() => { setCampo('categoria', ''); setMenu(null); }}>
-                Todas
-              </OpcionMenu>
-              {categoriasFiltradas.map((cat) => (
-                <OpcionMenu
-                  key={cat.categoria}
-                  activa={filtros.categoria === cat.categoria}
-                  onClick={() => { setCampo('categoria', cat.categoria); setMenu(null); }}
-                >
-                  {cat.categoria}
-                </OpcionMenu>
-              ))}
-            </FiltroMenu>
+            {MENUS_ATRIBUTO.map(({ campo, icono, nombre: titulo, todos, buscar, ancho }) => (
+              <FiltroMenu
+                key={campo}
+                {...propsMenu(campo)}
+                icon={icono}
+                label={filtros[campo].length ? `${titulo} (${filtros[campo].length})` : titulo}
+                activo={filtros[campo].length > 0}
+                onClear={() => setCampo(campo, [])}
+                ancho={ancho}
+              >
+                <Opciones
+                  varios
+                  opciones={opcionesDe(campo)}
+                  elegidos={filtros[campo]}
+                  onElegir={(valor) => alternar(campo, valor)}
+                  todos={todos}
+                  onTodos={() => setCampo(campo, [])}
+                  buscar={buscar}
+                  aviso={aviso}
+                />
+              </FiltroMenu>
+            ))}
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {[
-              ['filtroHot', true, 'Hot', filtros.filtroHot],
-              ['soloSinSeguimiento', true, 'Sin seguimiento', filtros.soloSinSeguimiento],
-              ['filtroWhatsApp', 'abierta', 'WhatsApp abierto', filtros.filtroWhatsApp === 'abierta'],
-              ['filtroWhatsApp', 'cerrada', 'WhatsApp cerrado', filtros.filtroWhatsApp === 'cerrada'],
-              ['filtroEmdi', 'activo', 'Emdi activo', filtros.filtroEmdi === 'activo'],
-              ['filtroEmdi', 'inactivo', 'Emdi inactivo', filtros.filtroEmdi === 'inactivo'],
-              ['filtroGestionWA', 'respond', 'Gestión WA Respond', filtros.filtroGestionWA === 'respond'],
-              ['filtroGestionWA', 'personal', 'WA Business', filtros.filtroGestionWA === 'personal'],
-            ].map(([campo, valor, texto, activo]) => (
-              <button
-                key={`${campo}-${valor}`}
-                type="button"
-                onClick={() => setCampo(campo, activo ? (campo === 'filtroHot' || campo === 'soloSinSeguimiento' ? false : (campo === 'filtroWhatsApp' ? 'todos' : null)) : valor)}
-                className={`${PILL} ${activo ? PILL_ON : PILL_IDLE}`}
-              >
-                {campo === 'filtroHot' ? <Flame size={16} /> : null}
-                {texto}
-              </button>
-            ))}
+            {BOTONES_LISTA.map(({ campo, valor, texto }, i) => {
+              const activo = filtros[campo] === valor;
+              return (
+                <button
+                  key={texto}
+                  type="button"
+                  aria-pressed={activo}
+                  onClick={() => setCampo(campo, activo ? null : valor)}
+                  className={`${PILL} ${activo ? PILL_ON : PILL_IDLE}`}
+                >
+                  {campo === 'filtroHot' ? <Flame size={16} /> : null}
+                  {texto}
+                  {resultado ? <span className="tabular-nums opacity-70">({formatoConteoLeads(resultado.botones[i])})</span> : null}
+                </button>
+              );
+            })}
           </div>
 
           <div className="rounded-2xl border border-[#1717AF]/20 bg-[#1717AF]/5 px-4 py-3">
             <div className="text-3xl font-bold tabular-nums text-[#02214A]">
-              {cargando ? '…' : leads.length}
+              {cargando ? '…' : formatoConteoLeads(leads.length)}
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {comercialLista

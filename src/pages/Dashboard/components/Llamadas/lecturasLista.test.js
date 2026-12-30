@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  crearMemoriaLista,
   enTandas,
   idsEnCicloAbierto,
-  idsPorCategoria,
-  leadsSinSeguimiento,
+  leadsDeComercial,
   leerTodo,
 } from './lecturasLista.js';
 
@@ -21,7 +19,6 @@ function clienteFalso(tablas, { fallas = [] } = {}) {
       let conteo = false;
       let desde = 0;
       let hasta = TOPE - 1;
-      const pedido = { tabla, ids: null };
       const consulta = {
         select(_columnas, opciones) {
           conteo = opciones?.count === 'exact';
@@ -29,17 +26,11 @@ function clienteFalso(tablas, { fallas = [] } = {}) {
         },
         eq(campo, valor) { filas = filas.filter((fila) => fila[campo] === valor); return consulta; },
         neq(campo, valor) { filas = filas.filter((fila) => fila[campo] !== valor); return consulta; },
-        in(campo, valores) {
-          pedido.ids = valores;
-          filas = filas.filter((fila) => valores.includes(fila[campo]));
-          return consulta;
-        },
+        or() { return consulta; },
         order() { return consulta; },
-        limit(n) { hasta = n - 1; return consulta; },
         range(a, b) { desde = a; hasta = b; return consulta; },
-        abortSignal() { return consulta; },
         then(ok, mal) {
-          pedidos.push(pedido);
+          pedidos.push(tabla);
           const error = fallas.shift() || null;
           return Promise.resolve(error
             ? { data: null, error, count: null }
@@ -88,69 +79,51 @@ test('enTandas respeta el orden y el máximo a la vez', async () => {
   assert.equal(pico, 2);
 });
 
-test('la categoría encuentra leads más allá de los primeros 1000 comentarios', async () => {
-  const supabase = clienteFalso({
-    comentarios: serie(1500, (i) => ({ id: i, lead_id: `l${i}`, categoria: 'Rezagado' })),
-  });
-  const ids = await idsPorCategoria(supabase, 'Rezagado', crearMemoriaLista());
-  assert.equal(ids.size, 1500);
-  assert.equal(ids.has('l1499'), true);
-});
-
-test('el ciclo y la categoría se leen una vez por apertura del modal', async () => {
+test('el ciclo se lee una vez por apertura del modal', async () => {
   const supabase = clienteFalso({
     llamadas_ciclo: [{ lead_id: 'a', estado: 'nuevo' }, { lead_id: 'b', estado: 'terminado' }],
-    comentarios: [{ id: 1, lead_id: 'a', categoria: 'X' }, { id: 2, lead_id: 'b', categoria: 'Y' }],
   });
-  const memoria = crearMemoriaLista();
+  const memoria = new Map();
   assert.deepEqual([...await idsEnCicloAbierto(supabase, memoria)], ['a']);
   await idsEnCicloAbierto(supabase, memoria);
-  assert.deepEqual([...await idsPorCategoria(supabase, 'X', memoria)], ['a']);
-  assert.deepEqual([...await idsPorCategoria(supabase, 'Y', memoria)], ['b']);
-  await idsPorCategoria(supabase, 'X', memoria);
-  assert.equal(supabase.pedidos.length, 3);
+  assert.equal(supabase.pedidos.length, 1);
 
-  await idsEnCicloAbierto(supabase, crearMemoriaLista());
-  assert.equal(supabase.pedidos.length, 4);
+  await idsEnCicloAbierto(supabase, new Map());
+  assert.equal(supabase.pedidos.length, 2);
 });
 
-test('si una lectura falla, el siguiente filtro la vuelve a intentar', async () => {
+test('si una lectura falla, la siguiente vez se vuelve a intentar', async () => {
   const supabase = clienteFalso(
     { llamadas_ciclo: [{ lead_id: 'a', estado: 'nuevo' }] },
     { fallas: [{ message: 'sin red' }] },
   );
-  const memoria = crearMemoriaLista();
+  const memoria = new Map();
   await assert.rejects(idsEnCicloAbierto(supabase, memoria));
   assert.deepEqual([...await idsEnCicloAbierto(supabase, memoria)], ['a']);
 });
 
-test('sin seguimiento pregunta solo por esos leads y no repite los que ya sabe', async () => {
-  const supabase = clienteFalso({
-    comentarios: [{ id: 1, lead_id: 'l1' }, { id: 2, lead_id: 'l1' }, { id: 3, lead_id: 'otro' }],
+test('del comercial entran sus leads con teléfono y fuera del ciclo, del más antiguo al más reciente', async () => {
+  const lead = (card_id, created_at, extra = {}) => ({
+    card_id, created_at, telefono: '+57300', comercial_email: 'ana@md', ...extra,
   });
-  const memoria = crearMemoriaLista();
-  const leads = serie(150, (i) => ({ card_id: `l${i}` }));
-  const sin = await leadsSinSeguimiento(supabase, leads, { memoria });
-  assert.equal(sin.length, 149);
-  assert.equal(sin.some((lead) => lead.card_id === 'l1'), false);
-  assert.deepEqual(supabase.pedidos.map((pedido) => pedido.ids.length), [100, 50]);
-
-  const otra = await leadsSinSeguimiento(supabase, [...leads.slice(0, 3), { card_id: 'nuevo' }], { memoria });
-  assert.deepEqual(otra.map((lead) => lead.card_id), ['l0', 'l2', 'nuevo']);
-  assert.deepEqual(supabase.pedidos.at(-1).ids, ['nuevo']);
-});
-
-test('un lead con miles de comentarios no esconde a los demás del lote', async () => {
   const supabase = clienteFalso({
-    comentarios: [
-      ...serie(2500, (i) => ({ id: i, lead_id: 'a' })),
-      { id: 9000, lead_id: 'b' },
+    leads: [
+      lead('nuevo', '2026-12-20T10:00:00Z'),
+      lead('viejo', '2026-12-01T10:00:00Z'),
+      lead('sin-telefono', '2026-12-01T10:00:00Z', { telefono: ' ' }),
+      lead('en-ciclo', '2026-12-01T10:00:00Z'),
+      lead('de-luis', '2026-12-01T10:00:00Z', { comercial_email: 'luis@md' }),
     ],
+    llamadas_ciclo: [{ lead_id: 'en-ciclo', estado: 'en_seguimiento' }],
   });
-  const sin = await leadsSinSeguimiento(
-    supabase,
-    [{ card_id: 'a' }, { card_id: 'b' }, { card_id: 'c' }],
-    { memoria: crearMemoriaLista() },
-  );
-  assert.deepEqual(sin.map((lead) => lead.card_id), ['c']);
+  const memoria = new Map();
+  const leads = await leadsDeComercial(supabase, 'ana@md', memoria);
+  assert.deepEqual(leads.map((fila) => fila.card_id), ['viejo', 'nuevo']);
+
+  // Volver al mismo comercial no pide nada; otro comercial pide solo sus leads.
+  const antes = supabase.pedidos.length;
+  await leadsDeComercial(supabase, 'ana@md', memoria);
+  assert.equal(supabase.pedidos.length, antes);
+  await leadsDeComercial(supabase, 'luis@md', memoria);
+  assert.deepEqual(supabase.pedidos.slice(antes), ['leads']);
 });
