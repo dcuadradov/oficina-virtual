@@ -8,19 +8,32 @@ export function contestoPendienteDeReanudar({ ultimoFueContesto = false, resulta
 
 export function puedeCancelarModo({
   modoActivo = false,
-  ultimoFueContesto = false,
-  resultado = null,
 } = {}) {
-  return Boolean(modoActivo) && !contestoPendienteDeReanudar({ ultimoFueContesto, resultado });
+  return Boolean(modoActivo);
 }
 
 export function accionAlCerrarVentanita({
   modoActivo = false,
   puedeCancelar = false,
+  llamadaEnCurso = false,
 } = {}) {
   if (!modoActivo) return 'cerrar_widget';
   if (puedeCancelar) return 'cancelar_modo';
-  return 'dejar_widget';
+  // Después de Contestó, si la llamada sigue, la ventanita se queda para colgar.
+  if (llamadaEnCurso) return 'dejar_widget';
+  // Si ya colgó, cerrar no deja otra tarjeta. El modo sigue pausado para reanudar.
+  return 'ocultar_widget';
+}
+
+export function puedeCerrarWidget({
+  modoActivo = false,
+  ultimoFueContesto = false,
+  resultado = null,
+  status,
+} = {}) {
+  if (!modoActivo) return true;
+  if (!contestoPendienteDeReanudar({ ultimoFueContesto, resultado })) return true;
+  return !llamadaSigueEnCurso(status);
 }
 
 export function puedeReanudarModo({ modoActivo = false, pausado = false, status } = {}) {

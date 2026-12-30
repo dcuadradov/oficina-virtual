@@ -7,7 +7,7 @@ import LeadsTable from '../LeadsTable';
 import { useCicloLlamada } from './cicloLlamadaContext';
 import { cargarConfigLlamadas } from './llamadasConfig';
 import { cicloAplicaAUsuario, comercialEnListaCiclo } from './cicloComercial';
-import { puedeCancelarModo } from './accionesLlamada';
+import { puedeReanudarModo } from './accionesLlamada';
 import {
   armarFilasCola,
   coincideBusqueda,
@@ -555,33 +555,39 @@ export default function Llamadas({
         : []),
     ];
 
-  const cancelarModoDeshabilitado = Boolean(ciclo?.modo?.activo) && !puedeCancelarModo({
-    modoActivo: ciclo.modo.activo,
-    ultimoFueContesto: ciclo.modo.ultimoFueContesto || ciclo.sesion?.resultado === 'contesto',
-    resultado: ciclo.sesion?.resultado,
-  });
+  const reanudarEnPagina = puedeReanudarModo({
+    modoActivo: ciclo?.modo?.activo,
+    pausado: ciclo?.modo?.pausado,
+    status: ciclo?.statusLlamada,
+  }) && !ciclo?.widgetLlamadaVisible;
 
   const abrirModo = () => {
+    if (reanudarEnPagina && modoCicloActivo) {
+      ciclo.reanudarModo();
+      return;
+    }
     if (modoCicloActivo) {
-      if (cancelarModoDeshabilitado) return;
       ciclo.cancelarModo();
       return;
     }
     if (!modoHabilitado || modoListaActivo) return;
     const pendientes = filas.filter(faltaContactar);
-    ciclo?.iniciarModo?.(pendientes);
+    ciclo?.iniciarModo?.(pendientes, { comercial: comercialCola });
     cargarColas({ silencioso: true });
   };
 
   const abrirModoLista = () => {
+    if (reanudarEnPagina && modoListaActivo) {
+      ciclo.reanudarModo();
+      return;
+    }
     if (modoListaActivo) {
-      if (cancelarModoDeshabilitado) return;
       ciclo.cancelarModo();
       return;
     }
     if (!modoListaHabilitado || modoCicloActivo || !listaActiva) return;
     const pendientes = colaDeLista(filasLista.filter(faltaContactarLista));
-    ciclo?.iniciarModo?.(pendientes, { tipo: 'lista', listaId: listaActiva.id });
+    ciclo?.iniciarModo?.(pendientes, { tipo: 'lista', listaId: listaActiva.id, comercial: comercialCola });
   };
 
   const generarListaNueva = async ({ filtros, leads, comercialEmail, nombre }) => {
@@ -838,14 +844,14 @@ export default function Llamadas({
                     setColaVista('regular');
                     abrirModo();
                   }}
-                  disabled={(!modoHabilitado && !modoCicloActivo) || modoListaActivo || (modoCicloActivo && cancelarModoDeshabilitado)}
+                  disabled={(!modoHabilitado && !modoCicloActivo) || modoListaActivo}
                   className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                    (modoHabilitado || modoCicloActivo) && !modoListaActivo && !(modoCicloActivo && cancelarModoDeshabilitado)
+                    (modoHabilitado || modoCicloActivo) && !modoListaActivo
                       ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                       : 'cursor-not-allowed bg-slate-100 text-slate-400'
                   }`}
                 >
-                  {modoCicloActivo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+                  {modoCicloActivo ? (reanudarEnPagina ? 'Reanudar modo llamada' : 'Cancelar modo llamada') : 'Iniciar modo llamada'}
                 </button>
               </div>
             </div>
@@ -887,14 +893,14 @@ export default function Llamadas({
                         setColaVista('lista');
                         abrirModoLista();
                       }}
-                      disabled={(!modoListaHabilitado && !modoListaActivo) || modoCicloActivo || (modoListaActivo && cancelarModoDeshabilitado)}
+                      disabled={(!modoListaHabilitado && !modoListaActivo) || modoCicloActivo}
                       className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                        (modoListaHabilitado || modoListaActivo) && !modoCicloActivo && !(modoListaActivo && cancelarModoDeshabilitado)
+                        (modoListaHabilitado || modoListaActivo) && !modoCicloActivo
                           ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                           : 'cursor-not-allowed bg-slate-100 text-slate-400'
                       }`}
                     >
-                      {modoListaActivo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+                      {modoListaActivo ? (reanudarEnPagina ? 'Reanudar modo llamada' : 'Cancelar modo llamada') : 'Iniciar modo llamada'}
                     </button>
                     <button
                       type="button"
@@ -958,14 +964,14 @@ export default function Llamadas({
             <button
               type="button"
               onClick={abrirModo}
-              disabled={(!modoHabilitado && !ciclo?.modo?.activo) || cancelarModoDeshabilitado}
+              disabled={!modoHabilitado && !ciclo?.modo?.activo}
               className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-                (modoHabilitado || ciclo?.modo?.activo) && !cancelarModoDeshabilitado
+                modoHabilitado || ciclo?.modo?.activo
                   ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
                   : 'cursor-not-allowed bg-slate-100 text-slate-400'
               }`}
             >
-              {ciclo?.modo?.activo ? 'Cancelar modo llamada' : 'Iniciar modo llamada'}
+              {ciclo?.modo?.activo ? (reanudarEnPagina ? 'Reanudar modo llamada' : 'Cancelar modo llamada') : 'Iniciar modo llamada'}
             </button>
           </div>
         </div>
