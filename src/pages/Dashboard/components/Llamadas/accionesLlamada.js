@@ -14,6 +14,15 @@ export function puedeCancelarModo({
   return Boolean(modoActivo) && !contestoPendienteDeReanudar({ ultimoFueContesto, resultado });
 }
 
+export function accionAlCerrarVentanita({
+  modoActivo = false,
+  puedeCancelar = false,
+} = {}) {
+  if (!modoActivo) return 'cerrar_widget';
+  if (puedeCancelar) return 'cancelar_modo';
+  return 'dejar_widget';
+}
+
 export function puedeReanudarModo({ modoActivo = false, pausado = false, status } = {}) {
   return Boolean(modoActivo && pausado) && !llamadaSigueEnCurso(status);
 }

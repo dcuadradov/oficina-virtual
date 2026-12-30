@@ -32,3 +32,29 @@ export function mostrarBotonBuzon(status, resultado) {
   if (resultado && resultado !== 'activa') return false;
   return llamadaEnCurso(status) || resultado === 'activa';
 }
+
+export function mismaLlamadaTelnyx(call, callActual) {
+  if (!call || !callActual) return false;
+  if (call === callActual) return true;
+  const id = call.id ?? call.callId ?? null;
+  const idActual = callActual.id ?? callActual.callId ?? null;
+  return Boolean(id && idActual && String(id) === String(idActual));
+}
+
+export function eventoDeLlamadaActual(call, callActual) {
+  if (!callActual) return false;
+  if (!call) return true;
+  return mismaLlamadaTelnyx(call, callActual);
+}
+
+export function puedeMarcarTerminada({
+  cerradoManual = false,
+  cierreNotificado = false,
+  call = null,
+  callActual = null,
+} = {}) {
+  if (cerradoManual || cierreNotificado) return false;
+  // Colgar mientras conecta: Telnyx todavía no creó la llamada.
+  if (!call && !callActual) return true;
+  return eventoDeLlamadaActual(call, callActual);
+}

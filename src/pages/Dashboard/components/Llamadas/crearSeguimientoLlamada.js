@@ -77,10 +77,12 @@ export async function crearSeguimientoLlamada({
       })
       .eq('id', comentarioIdPrevio)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw error;
-    avisarRespond(data, lead);
-    return data;
+    if (data) {
+      avisarRespond(data, lead);
+      return data;
+    }
   }
 
   const { data, error } = await supabase

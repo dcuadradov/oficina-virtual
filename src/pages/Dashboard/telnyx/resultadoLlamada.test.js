@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clasificarResultado, resultadoCreaLnc, textoDeResultado } from './resultadoLlamada.js';
+import {
+  avisoBloqueoTelnyx,
+  bloqueoTelnyx,
+  clasificarResultado,
+  resultadoCreaLnc,
+  textoDeResultado,
+} from './resultadoLlamada.js';
+
+test('el límite de gasto diario de Telnyx bloquea la llamada y no crea LNC', () => {
+  const cierre = {
+    cause: 'CALL_REJECTED',
+    causeCode: 21,
+    sipCode: 403,
+    sipReason: 'Daily OB profile limit exceeded D7',
+    colgoApp: false,
+  };
+  assert.equal(bloqueoTelnyx(cierre), 'D7');
+  assert.equal(clasificarResultado(cierre), 'bloqueada');
+  assert.equal(resultadoCreaLnc('bloqueada'), false);
+  assert.match(avisoBloqueoTelnyx(cierre), /límite de gasto diario/);
+});
+
+test('un bloqueo propio del número marcado no se trata como bloqueo de la cuenta', () => {
+  const cierre = {
+    cause: 'CALL_REJECTED',
+    causeCode: 21,
+    sipCode: 403,
+    sipReason: 'Daily calling restriction to the same number exceeded D66',
+  };
+  assert.equal(bloqueoTelnyx(cierre), null);
+  assert.equal(clasificarResultado(cierre), 'rechazada');
+  assert.equal(avisoBloqueoTelnyx(cierre), '');
+});
 
 test('si llegó a active, el comercial clasifica', () => {
   assert.equal(clasificarResultado({ llegoActive: true, cause: 'NORMAL_CLEARING' }), 'activa');
