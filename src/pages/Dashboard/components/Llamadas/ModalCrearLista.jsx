@@ -24,10 +24,12 @@ import { buscarLeadsParaLista, cargarCatalogosLista } from './consultaLeadsLista
 import {
   comercialDeLista,
   filtrosListaVacios,
+  motivoNoGenerar,
   NOMBRE_LISTA_MAX,
   nombreListaLimpio,
   nombreListaValido,
 } from './listasLlamadas';
+import { crearMemoriaLista, idsEnCicloAbierto } from './lecturasLista';
 import { mensajeErrorLista } from './listasApi';
 
 const PILL = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 border';
@@ -190,7 +192,7 @@ export default function ModalCrearLista({
   const [cargando, setCargando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState('');
-  const seq = useRef(0);
+  const memoria = useRef(null);
   const hoy = toFechaISOLocal(new Date());
   const periodos = useMemo(() => periodosMartes(), []);
 
@@ -201,31 +203,44 @@ export default function ModalCrearLista({
     setMenu(null);
     setBusquedas({});
     setError('');
+    memoria.current = crearMemoriaLista();
+    idsEnCicloAbierto(supabase, memoria.current).catch(() => {});
     cargarCatalogosLista(supabase).then(setCatalogos).catch(() => {});
     return undefined;
   }, [abierto, comercialInicial, puedeVerTodos, userEmail]);
 
   useEffect(() => {
     if (!abierto) return undefined;
-    const id = ++seq.current;
+    const control = new AbortController();
+    const { signal } = control;
     setCargando(true);
     const timer = setTimeout(() => {
-      buscarLeadsParaLista(supabase, { filtros, userEmail, puedeVerTodos, monthConfigs })
+      buscarLeadsParaLista(supabase, {
+        filtros,
+        userEmail,
+        puedeVerTodos,
+        monthConfigs,
+        memoria: memoria.current,
+        signal,
+      })
         .then((filas) => {
-          if (seq.current !== id) return;
+          if (signal.aborted) return;
           setLeads(filas);
           setError('');
         })
         .catch((err) => {
-          if (seq.current !== id) return;
+          if (signal.aborted) return;
           setLeads([]);
           setError(mensajeErrorLista(err));
         })
         .finally(() => {
-          if (seq.current === id) setCargando(false);
+          if (!signal.aborted) setCargando(false);
         });
     }, 180);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      control.abort();
+    };
   }, [abierto, filtros, userEmail, puedeVerTodos, monthConfigs]);
 
   const setCampo = (campo, valor) => setFiltros((prev) => ({ ...prev, [campo]: valor }));
@@ -258,11 +273,14 @@ export default function ModalCrearLista({
 
   if (!abierto) return null;
 
-  const puedeGenerar = Boolean(comercialLista)
-    && leads.length > 0
-    && !cargando
-    && !generando
-    && nombreListaValido(nombre);
+  const motivo = motivoNoGenerar({
+    nombre,
+    comercial: comercialLista,
+    cargando,
+    total: leads.length,
+    hayError: Boolean(error),
+  });
+  const puedeGenerar = !motivo && !generando;
 
   const generar = async () => {
     if (!puedeGenerar) return;
@@ -616,18 +634,34 @@ export default function ModalCrearLista({
           >
             Cancelar
           </button>
-          <button
-            type="button"
-            onClick={generar}
-            disabled={!puedeGenerar}
-            className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
-              puedeGenerar
-                ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
-                : 'cursor-not-allowed bg-slate-100 text-slate-400'
-            }`}
+          {/* Un botón apagado no recibe el mouse ni el toque: el motivo lo muestra la caja. */}
+          <span
+            className={`group relative inline-flex rounded-xl focus:outline-none ${puedeGenerar ? '' : 'cursor-not-allowed'}`}
+            tabIndex={motivo ? 0 : undefined}
+            aria-describedby={motivo ? 'motivo-no-generar' : undefined}
           >
-            {generando ? 'Generando…' : 'Generar'}
-          </button>
+            <button
+              type="button"
+              onClick={generar}
+              disabled={!puedeGenerar}
+              className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                puedeGenerar
+                  ? 'bg-[#1717AF] text-white hover:bg-[#02214A]'
+                  : 'pointer-events-none bg-slate-100 text-slate-400'
+              }`}
+            >
+              {generando ? 'Generando…' : 'Generar'}
+            </button>
+            {motivo ? (
+              <span
+                id="motivo-no-generar"
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full right-0 z-10 mb-2 w-max max-w-[240px] rounded-lg bg-slate-800 px-3 py-2 text-xs text-white opacity-0 shadow-lg transition-opacity duration-200 group-hover:opacity-100 group-focus:opacity-100"
+              >
+                {motivo}
+              </span>
+            ) : null}
+          </span>
         </div>
       </div>
     </div>,

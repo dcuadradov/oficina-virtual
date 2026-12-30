@@ -23,6 +23,7 @@ import {
   comercialDeLista,
   nombreListaLimpio,
   nombreListaValido,
+  motivoNoGenerar,
   tituloLista,
   etiquetaUsosLista,
 } from './listasLlamadas.js';
@@ -143,6 +144,16 @@ test('el nombre de la lista se limpia y el historial muestra usos', () => {
   assert.equal(etiquetaUsosLista(1), 'Usada 1 vez');
   assert.equal(etiquetaUsosLista(2), 'Usada 2 veces');
   assert.equal(etiquetaUsosLista(null), 'Usada 1 vez');
+});
+
+test('Generar explica qué falta, en el orden del modal', () => {
+  const listo = { nombre: 'Rezagados', comercial: 'ana@md', total: 12 };
+  assert.equal(motivoNoGenerar(listo), '');
+  assert.match(motivoNoGenerar({ ...listo, nombre: '  ', comercial: '', total: 0 }), /nombre/);
+  assert.match(motivoNoGenerar({ ...listo, comercial: '', total: 0 }), /comercial/);
+  assert.match(motivoNoGenerar({ ...listo, cargando: true }), /Buscando/);
+  assert.match(motivoNoGenerar({ ...listo, total: 0 }), /Ningún lead/);
+  assert.match(motivoNoGenerar({ ...listo, total: 0, hayError: true }), /No se pudieron/);
 });
 
 test('cada apertura del modal arranca con filtros vacíos e independientes', () => {

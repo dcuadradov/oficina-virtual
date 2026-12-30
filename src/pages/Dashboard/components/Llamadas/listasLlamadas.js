@@ -201,6 +201,19 @@ export function nombreListaValido(nombre) {
   return limpio.length > 0 && limpio.length <= NOMBRE_LISTA_MAX;
 }
 
+// Por qué no se puede generar todavía, en el orden del modal. Vacío: ya se puede.
+export function motivoNoGenerar({ nombre, comercial, cargando = false, total = 0, hayError = false } = {}) {
+  if (!nombreListaValido(nombre)) return 'Debes ponerle un nombre a esta lista';
+  if (!comercial) return 'Elige el comercial de la lista';
+  if (cargando) return 'Buscando los leads…';
+  if (!total) {
+    return hayError
+      ? 'No se pudieron buscar los leads. Cambia un filtro para intentar otra vez'
+      : 'Ningún lead cumple estos filtros';
+  }
+  return '';
+}
+
 export function tituloLista(lista) {
   return nombreListaLimpio(lista?.nombre) || 'Lista sin nombre';
 }
