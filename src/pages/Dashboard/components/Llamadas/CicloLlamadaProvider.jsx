@@ -17,6 +17,8 @@ import { cargarConfigLlamadas } from './llamadasConfig';
 import { cicloAplicaAUsuario } from './cicloComercial';
 import { CicloLlamadaContext } from './cicloLlamadaContext';
 import { cuentaJornada, partesBogota, ventanaPorMinutos } from './llamadasVentanas';
+import { comercialDeModo, fusionarColaModo } from './colaModo';
+import { asegurarNuevosHoy, cargarNuevosPendientes } from './nuevosEnCola';
 import {
   accionAlCerrarVentanita,
   clasificacionCerrada,
@@ -26,6 +28,7 @@ import {
   intentoAlRetomar,
   llamadaSigueEnCurso,
   puedeCancelarModo,
+  puedeCerrarWidget,
   puedeIntentarOtraVez,
   puedeReanudarModo,
   reanudarSigueLaCola,
@@ -416,6 +419,7 @@ export default function CicloLlamadaProvider({
       ultimoFueContesto: false,
       tipo: opciones.tipo === 'lista' ? 'lista' : 'ciclo',
       listaId: opciones.tipo === 'lista' ? opciones.listaId : null,
+      comercialCola: opciones.comercial || '',
     };
     turnoModoRef.current += 1;
     const turno = turnoModoRef.current;
@@ -431,11 +435,7 @@ export default function CicloLlamadaProvider({
   }, [cicloUsuario, config?.intentosPorContacto, iniciarSesion, sacarVentanaDesdeGesto, telnyx]);
 
   const cancelarModo = useCallback(async () => {
-    if (!puedeCancelarModo({
-      modoActivo: modoRef.current?.activo,
-      ultimoFueContesto: contestoPendienteRef.current || modoRef.current?.ultimoFueContesto,
-      resultado: sesionRef.current?.resultado,
-    })) return;
+    if (!puedeCancelarModo({ modoActivo: modoRef.current?.activo })) return;
     turnoModoRef.current += 1;
     const actual = sesionRef.current;
     const modoAlCancelar = modoRef.current;
@@ -483,16 +483,24 @@ export default function CicloLlamadaProvider({
       modoActivo: Boolean(modoRef.current?.activo),
       puedeCancelar: puedeCancelarModo({
         modoActivo: modoRef.current?.activo,
+      }) && !contestoPendienteDeReanudar({
         ultimoFueContesto: contestoPendienteRef.current || modoRef.current?.ultimoFueContesto,
         resultado: sesionRef.current?.resultado,
       }),
+      llamadaEnCurso: llamadaSigueEnCurso(telnyx?.status),
     });
     if (accion === 'cancelar_modo') {
       cancelarModo();
       return;
     }
-    if (accion === 'cerrar_widget') cerrarWidget();
-  }, [cancelarModo, cerrarWidget]);
+    if (accion === 'cerrar_widget') {
+      cerrarWidget();
+      return;
+    }
+    if (accion === 'ocultar_widget') {
+      telnyx?.limpiarLlamada?.();
+    }
+  }, [cancelarModo, cerrarWidget, telnyx]);
   const cerrarDesdeVentanitaRef = useRef(cerrarDesdeVentanita);
   cerrarDesdeVentanitaRef.current = cerrarDesdeVentanita;
 
@@ -726,6 +734,71 @@ export default function CicloLlamadaProvider({
     return () => clearInterval(id);
   }, [modo?.activo]);
 
+  const sincronizarNuevosEnVivo = useCallback(async () => {
+    if (!cicloUsuario) return;
+    try {
+      await asegurarNuevosHoy();
+    } catch {
+      // Si el alta en vivo todavía no está, la cola se relee igual.
+    }
+    avisarCambio();
+    const actual = modoRef.current;
+    if (!actual?.activo || esModoLista(actual)) return;
+    try {
+      const pendientes = await cargarNuevosPendientes({
+        comercial: comercialDeModo({
+          comercialCola: actual.comercialCola,
+          puedeVerTodos,
+          userEmail,
+        }),
+        puedeVerTodos,
+        userEmail,
+        zona: config?.zona,
+        finJornadaMin: config?.finJornadaMin,
+      });
+      const vigente = modoRef.current;
+      if (!vigente?.activo || esModoLista(vigente)) return;
+      const cola = fusionarColaModo(vigente.cola, vigente.indice, pendientes);
+      if (cola === vigente.cola) return;
+      const modoNuevo = { ...vigente, cola };
+      modoRef.current = modoNuevo;
+      setModo(modoNuevo);
+    } catch (error) {
+      console.error('No se pudieron sumar los leads nuevos a la cola:', error);
+    }
+  }, [avisarCambio, cicloUsuario, config?.finJornadaMin, config?.zona, puedeVerTodos, userEmail]);
+
+  useEffect(() => {
+    if (!cicloUsuario) return undefined;
+    let timer = null;
+    const pedir = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        sincronizarNuevosEnVivo();
+      }, 300);
+    };
+    sincronizarNuevosEnVivo();
+    const id = setInterval(sincronizarNuevosEnVivo, 5000);
+    const canal = supabase
+      .channel('llamadas-nuevos-en-vivo')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'llamadas_ciclo',
+      }, pedir)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'llamadas_contacto',
+      }, pedir)
+      .subscribe();
+    return () => {
+      clearTimeout(timer);
+      clearInterval(id);
+      supabase.removeChannel(canal);
+    };
+  }, [cicloUsuario, sincronizarNuevosEnVivo]);
+
   const value = useMemo(() => ({
     config,
     cicloUsuario,
@@ -739,6 +812,8 @@ export default function CicloLlamadaProvider({
     iniciarModo,
     cancelarModo,
     reanudarModo,
+    statusLlamada: telnyx?.status,
+    widgetLlamadaVisible: Boolean(telnyx?.visible),
   }), [
     config,
     cicloUsuario,
@@ -752,12 +827,21 @@ export default function CicloLlamadaProvider({
     iniciarModo,
     cancelarModo,
     reanudarModo,
+    telnyx?.status,
+    telnyx?.visible,
   ]);
 
   const ventana = ventanaPorMinutos(partesBogota(ahora).minutos);
   const cuentaModo = cuentaJornada(ventana.id, partesBogota(ahora).fecha, ahora);
   const origen = sesion?.origen || (modo?.activo ? 'llamadas' : 'gestion');
   const enCurso = llamadaSigueEnCurso(telnyx?.status);
+  const mostrarReanudarEnPagina = Boolean(cicloUsuario)
+    && puedeReanudarModo({
+      modoActivo: modo?.activo,
+      pausado: modo?.pausado,
+      status: telnyx?.status,
+    })
+    && !telnyx?.visible;
   const widget = cicloUsuario ? (
     <WidgetLlamadaClasificado
       status={telnyx?.status}
@@ -771,10 +855,11 @@ export default function CicloLlamadaProvider({
       avisoBloqueo={sesion?.resultado === 'bloqueada' ? sesion.avisoBloqueo : ''}
       origen={origen}
       mostrarCancelarModo={Boolean(modo?.activo)}
-      cancelarDeshabilitado={!puedeCancelarModo({
+      cerrarDeshabilitado={!puedeCerrarWidget({
         modoActivo: modo?.activo,
         ultimoFueContesto: modo?.ultimoFueContesto || sesion?.resultado === 'contesto',
         resultado: sesion?.resultado,
+        status: telnyx?.status,
       })}
       mostrarReanudar={!cerrandoLlamada && puedeReanudarModo({
         modoActivo: modo?.activo,
@@ -819,6 +904,15 @@ export default function CicloLlamadaProvider({
       {telnyx?.pipRaiz && widget
         ? createPortal(React.cloneElement(widget, { enVentana: true }), telnyx.pipRaiz)
         : widget}
+      {mostrarReanudarEnPagina ? (
+        <button
+          type="button"
+          onClick={reanudarModo}
+          className="fixed bottom-5 right-5 z-[90] rounded-xl bg-[#1717AF] px-4 py-2.5 text-sm font-medium text-white shadow-xl hover:bg-[#02214A]"
+        >
+          Reanudar modo llamada
+        </button>
+      ) : null}
     </CicloLlamadaContext.Provider>
   );
 }

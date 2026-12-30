@@ -6,6 +6,7 @@ import {
   debeUnificarSeguimiento,
   intentoAlRetomar,
   accionAlCerrarVentanita,
+  puedeCerrarWidget,
   puedeCancelarModo,
   puedeIntentarOtraVez,
   puedeReanudarModo,
@@ -14,22 +15,33 @@ import {
 } from './accionesLlamada.js';
 
 test('Cancelar modo llamada queda disponible mientras el modo está activo', () => {
-  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'sonando' }), true);
-  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'activa' }), true);
-  assert.equal(puedeCancelarModo({ modoActivo: true, status: 'terminada' }), true);
-  assert.equal(puedeCancelarModo({ modoActivo: false, status: 'terminada' }), false);
+  assert.equal(puedeCancelarModo({ modoActivo: true }), true);
+  assert.equal(puedeCancelarModo({ modoActivo: false }), false);
 });
 
-test('después de Contestó, Cancelar modo llamada queda deshabilitado hasta reanudar', () => {
-  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'contesto' }), false);
-  assert.equal(puedeCancelarModo({ modoActivo: true, ultimoFueContesto: true }), false);
-  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'colgo' }), true);
+test('después de Contestó, Cancelar modo llamada sigue disponible', () => {
+  assert.equal(puedeCancelarModo({ modoActivo: true }), true);
 });
 
 test('cerrar la ventanita con la X cancela el modo y no deja otra tarjeta', () => {
   assert.equal(accionAlCerrarVentanita({ modoActivo: true, puedeCancelar: true }), 'cancelar_modo');
   assert.equal(accionAlCerrarVentanita({ modoActivo: false, puedeCancelar: false }), 'cerrar_widget');
-  assert.equal(accionAlCerrarVentanita({ modoActivo: true, puedeCancelar: false }), 'dejar_widget');
+  assert.equal(accionAlCerrarVentanita({
+    modoActivo: true, puedeCancelar: false, llamadaEnCurso: true,
+  }), 'dejar_widget');
+});
+
+test('después de Contestó, si ya colgó, cerrar el widget no deja otra tarjeta', () => {
+  assert.equal(accionAlCerrarVentanita({
+    modoActivo: true, puedeCancelar: false, llamadaEnCurso: false,
+  }), 'ocultar_widget');
+  assert.equal(puedeCerrarWidget({
+    modoActivo: true, resultado: 'contesto', status: 'activa',
+  }), false);
+  assert.equal(puedeCerrarWidget({
+    modoActivo: true, resultado: 'contesto', status: 'terminada',
+  }), true);
+  assert.equal(puedeCancelarModo({ modoActivo: true }), true);
 });
 
 test('Reanudar espera a que la llamada termine', () => {
@@ -74,7 +86,7 @@ test('Colgar cierra la clasificación y Reanudar sigue la cola', () => {
 test('si Telnyx bloquea la llamada, no se clasifica y Reanudar repite el mismo lead', () => {
   assert.equal(clasificacionCerrada({ resultado: 'bloqueada' }), true);
   assert.equal(reanudarSigueLaCola({ ultimoFueLnc: false, resultado: 'bloqueada' }), false);
-  assert.equal(puedeCancelarModo({ modoActivo: true, resultado: 'bloqueada' }), true);
+  assert.equal(puedeCancelarModo({ modoActivo: true }), true);
 });
 
 test('si Contestó, Colgar lo conserva y Reanudar pasa al siguiente lead', () => {
