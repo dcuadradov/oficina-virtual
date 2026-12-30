@@ -55,7 +55,32 @@ function etiquetaVarios(elegidos, { todos, plural, nombre }) {
   return elegidos.length === 1 ? nombre(elegidos[0]) : `${elegidos.length} ${plural}`;
 }
 
-function FiltroMenu({ icon, label, activo, abierto, onToggle, onClear, ancho = 240, children }) {
+function AccionesMenu({ onCancelar, onAsociar }) {
+  return (
+    <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2">
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onCancelar}
+        className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onAsociar}
+        className="flex-1 rounded-lg bg-[#1717AF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1717AF]/90"
+      >
+        Asociar
+      </button>
+    </div>
+  );
+}
+
+function FiltroMenu({
+  icon, label, activo, abierto, onToggle, onClear, onCancelar, onAsociar, ancho = 240, children,
+}) {
   const caja = useRef(null);
 
   useEffect(() => {
@@ -99,10 +124,13 @@ function FiltroMenu({ icon, label, activo, abierto, onToggle, onClear, ancho = 2
         <FilterPanel
           anchorRef={caja}
           width={ancho}
-          className="filter-dropdown flex max-h-72 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white py-2 shadow-xl"
+          className="filter-dropdown flex max-h-80 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white pt-2 shadow-xl"
           style={{ zIndex: CAPA_MENU }}
         >
-          {children}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {children}
+          </div>
+          <AccionesMenu onCancelar={onCancelar} onAsociar={onAsociar} />
         </FilterPanel>
       ) : null}
     </div>
@@ -115,7 +143,7 @@ function Opciones({ opciones, elegidos, onElegir, varios = false, todos, onTodos
   const visibles = opciones.filter((opcion) => coincideTexto(opcion.label, busqueda));
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       {buscar ? (
         <div className="border-b border-slate-100 p-2">
           <div className="relative">
@@ -131,7 +159,7 @@ function Opciones({ opciones, elegidos, onElegir, varios = false, todos, onTodos
           </div>
         </div>
       ) : null}
-      <div className="overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {todos && !busqueda ? (
           <button
             type="button"
@@ -174,7 +202,7 @@ function Opciones({ opciones, elegidos, onElegir, varios = false, todos, onTodos
           <p className="px-4 py-3 text-center text-xs text-slate-400">{aviso || 'Sin resultados'}</p>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -234,6 +262,7 @@ function ContenidoCrearLista({
   const [filtros, setFiltros] = useState(() => filtrosListaVacios(puedeVerTodos ? comercialInicial : userEmail));
   const [nombre, setNombre] = useState('');
   const [menu, setMenu] = useState(null);
+  const filtrosAlAbrir = useRef(null);
   const [memoria] = useState(() => new Map());
   const [carga, setCarga] = useState({});
   const [matriculas, setMatriculas] = useState({});
@@ -313,7 +342,15 @@ function ContenidoCrearLista({
   }));
   const propsMenu = (nombreMenu) => ({
     abierto: menu === nombreMenu,
-    onToggle: (valor) => setMenu(valor ? nombreMenu : null),
+    onToggle: (valor) => {
+      if (valor) filtrosAlAbrir.current = filtros;
+      setMenu(valor ? nombreMenu : null);
+    },
+    onCancelar: () => {
+      if (filtrosAlAbrir.current) setFiltros(filtrosAlAbrir.current);
+      setMenu(null);
+    },
+    onAsociar: () => setMenu(null),
   });
 
   const comercialLabel = comerciales.find((item) => item.email === comercialLista)?.nombre
