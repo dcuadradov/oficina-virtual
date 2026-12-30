@@ -6,64 +6,25 @@ import {
 } from '../../matriculaHistorial';
 import { recolectarFilasLeads, resolverFechaGestion } from '../../fetchMatriculaHistorial';
 import { excluirLeadsEnCiclo, leadTieneTelefono, ordenarLeadsLista } from './listasLlamadas';
+import {
+  crearMemoriaLista,
+  idsEnCicloAbierto,
+  idsPorCategoria,
+  leadsSinSeguimiento,
+  leerTodo,
+} from './lecturasLista';
 
 const FASES_EMDI = ['340832804', '339756097', '341769991'];
-const PAGINA = 1000;
-
-async function idsPorCategoria(supabase, categoria) {
-  if (!categoria) return null;
-  const { data, error } = await supabase
-    .from('comentarios')
-    .select('lead_id')
-    .eq('categoria', categoria);
-  if (error) throw error;
-  return [...new Set((data || []).map((fila) => fila.lead_id).filter(Boolean))];
-}
-
-async function idsEnCicloAbierto(supabase) {
-  const ids = new Set();
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
-      .from('llamadas_ciclo')
-      .select('lead_id')
-      .neq('estado', 'terminado')
-      .range(from, from + PAGINA - 1);
-    if (error) throw error;
-    const batch = data || [];
-    batch.forEach((fila) => {
-      if (fila.lead_id) ids.add(fila.lead_id);
-    });
-    if (batch.length < PAGINA) break;
-    from += PAGINA;
-  }
-  return ids;
-}
-
-async function idsConSeguimiento(supabase) {
-  const ids = new Set();
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase
-      .from('comentarios')
-      .select('lead_id')
-      .range(from, from + PAGINA - 1);
-    if (error) throw error;
-    const batch = data || [];
-    batch.forEach((fila) => {
-      if (fila.lead_id) ids.add(fila.lead_id);
-    });
-    if (batch.length < PAGINA) break;
-    from += PAGINA;
-  }
-  return ids;
-}
+// Lo único que usan el conteo y la lista: el id, el teléfono y el orden.
+const COLUMNAS_LEAD = 'card_id, telefono, created_at';
 
 export async function buscarLeadsParaLista(supabase, {
   filtros,
   userEmail,
   puedeVerTodos = false,
   monthConfigs = {},
+  memoria = crearMemoriaLista(),
+  signal,
 } = {}) {
   const comercial = puedeVerTodos ? (filtros?.comercial || '') : (userEmail || '');
   if (!comercial) return [];
@@ -74,11 +35,11 @@ export async function buscarLeadsParaLista(supabase, {
     monthConfigs,
   });
 
-  let cardIdsCategoria = null;
-  if (filtros?.categoria) {
-    cardIdsCategoria = await idsPorCategoria(supabase, filtros.categoria);
-    if (!cardIdsCategoria.length) return [];
-  }
+  // El ciclo y la categoría no dependen de los leads: se piden a la vez.
+  const lecturaCiclo = idsEnCicloAbierto(supabase, memoria);
+  const lecturaCategoria = filtros?.categoria
+    ? idsPorCategoria(supabase, filtros.categoria, memoria)
+    : null;
 
   const { plan, matriculaIds } = await resolverFechaGestion(supabase, {
     dateFilterField: filtros?.dateFilterField || 'created_at',
@@ -99,7 +60,6 @@ export async function buscarLeadsParaLista(supabase, {
     q = aplicarPlanFechaAQuery(q, plan, { matriculaIds, rama });
     if (filtros?.etapas?.length) q = q.in('etapa_funnel', filtros.etapas);
     q = aplicarBusquedaAQuery(q, filtros?.busqueda);
-    if (cardIdsCategoria) q = q.in('card_id', cardIdsCategoria);
     if (filtros?.tags?.length) q = q.in('label', filtros.tags);
     if (filtros?.fuentes?.length) q = q.in('fuente_dato', filtros.fuentes);
     if (filtros?.paises?.length) q = q.in('pais', filtros.paises);
@@ -128,53 +88,44 @@ export async function buscarLeadsParaLista(supabase, {
       q = q.eq('gestion_whatsapp_personal', true);
     }
 
-    return q;
+    return q.order('card_id').abortSignal(signal);
   };
 
-  const { rows } = await recolectarFilasLeads(
-    buildQuery,
-    plan,
-    matriculaIds,
-    '*',
-  );
+  const [{ rows }, enCiclo, conCategoria] = await Promise.all([
+    recolectarFilasLeads(buildQuery, plan, matriculaIds, COLUMNAS_LEAD, {
+      cancelled: () => Boolean(signal?.aborted),
+    }),
+    lecturaCiclo,
+    lecturaCategoria,
+  ]);
+  if (signal?.aborted) return [];
 
-  let leads = fusionarLeadsPorCardId(rows).filter(leadTieneTelefono);
-
-  if (leads.length > 0) {
-    const enCiclo = await idsEnCicloAbierto(supabase);
-    leads = excluirLeadsEnCiclo(leads, enCiclo);
-  }
-
-  if (filtros?.soloSinSeguimiento && leads.length > 0) {
-    const conSeg = await idsConSeguimiento(supabase);
-    leads = leads.filter((lead) => !conSeg.has(lead.card_id));
+  let leads = excluirLeadsEnCiclo(fusionarLeadsPorCardId(rows).filter(leadTieneTelefono), enCiclo);
+  if (conCategoria) leads = leads.filter((lead) => conCategoria.has(lead.card_id));
+  if (filtros?.soloSinSeguimiento) {
+    leads = await leadsSinSeguimiento(supabase, leads, { memoria, signal });
   }
 
   return ordenarLeadsLista(leads);
 }
 
 export async function cargarCatalogosLista(supabase) {
-  const [
-    { data: categorias },
-    { data: tags },
-    { data: fuentes },
-    { data: paises },
-    { data: referidos },
-  ] = await Promise.all([
+  const [{ data: categorias }, filas] = await Promise.all([
     supabase.from('config_categorias').select('*').eq('modulo', 'comercial').eq('estado', true).order('posicion', { ascending: true }),
-    supabase.from('leads').select('label').not('label', 'is', null).neq('label', ''),
-    supabase.from('leads').select('fuente_dato').not('fuente_dato', 'is', null).neq('fuente_dato', ''),
-    supabase.from('leads').select('pais').not('pais', 'is', null).neq('pais', ''),
-    supabase.from('leads').select('referido_por').not('referido_por', 'is', null).neq('referido_por', ''),
+    // Pocas a la vez, para no quitarle turno al conteo de leads.
+    leerTodo((opciones) => supabase
+      .from('leads')
+      .select('label, fuente_dato, pais, referido_por', opciones)
+      .order('card_id'), { enParalelo: 3 }).catch(() => []),
   ]);
 
-  const unicos = (filas, campo) => [...new Set((filas || []).map((fila) => fila[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const unicos = (campo) => [...new Set(filas.map((fila) => fila[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
   return {
     categorias: categorias || [],
-    tags: unicos(tags, 'label'),
-    fuentes: unicos(fuentes, 'fuente_dato'),
-    paises: unicos(paises, 'pais'),
-    referidos: unicos(referidos, 'referido_por'),
+    tags: unicos('label'),
+    fuentes: unicos('fuente_dato'),
+    paises: unicos('pais'),
+    referidos: unicos('referido_por'),
   };
 }
