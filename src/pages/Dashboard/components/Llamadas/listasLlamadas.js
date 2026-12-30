@@ -1,33 +1,27 @@
-import { etiquetaMes } from '../Informe/informeFiltros.js';
+import { comoLista } from '../../../../utils/fechaSeleccion.js';
+import { etiquetaMeses } from '../Informe/informeFiltros.js';
 
 const FILTROS_LISTA_VACIOS = {
-  busqueda: '',
   comercial: '',
   dateFilterField: 'created_at',
-  selectedMes: null,
-  selectedPeriodo: null,
   selectedDia: null,
-  etapas: [],
-  tags: [],
-  fuentes: [],
-  paises: [],
-  referido: '',
-  categoria: '',
-  filtroHot: false,
-  filtroWhatsApp: 'todos',
+  filtroHot: null,
+  filtroWhatsApp: null,
   filtroEmdi: null,
   filtroGestionWA: null,
-  soloSinSeguimiento: false,
 };
 
 export function filtrosListaVacios(comercial = '') {
   return {
     ...FILTROS_LISTA_VACIOS,
     comercial: comercial || '',
+    selectedMes: [],
+    selectedPeriodo: [],
     etapas: [],
     tags: [],
     fuentes: [],
     paises: [],
+    referidos: [],
   };
 }
 
@@ -208,7 +202,7 @@ export function motivoNoGenerar({ nombre, comercial, cargando = false, total = 0
   if (cargando) return 'Buscando los leads…';
   if (!total) {
     return hayError
-      ? 'No se pudieron buscar los leads. Cambia un filtro para intentar otra vez'
+      ? 'No se pudieron buscar los leads. Cierra y vuelve a abrir Crear lista'
       : 'Ningún lead cumple estos filtros';
   }
   return '';
@@ -223,12 +217,17 @@ export function etiquetaUsosLista(pasadaActual) {
   return veces === 1 ? 'Usada 1 vez' : `Usada ${veces} veces`;
 }
 
+// También resume listas de antes: un solo mes, periodo o referido como texto, y
+// los filtros de categoría y sin seguimiento, que ya no se ofrecen.
 export function resumenFiltrosLista(filtros = {}) {
   const partes = [];
+  const meses = comoLista(filtros.selectedMes);
+  const periodos = comoLista(filtros.selectedPeriodo);
+  const referidos = comoLista(filtros.referidos || filtros.referido);
   if (filtros.busqueda) partes.push(`Búsqueda: ${filtros.busqueda}`);
   if (filtros.comercial) partes.push(filtros.comercial);
-  if (filtros.selectedMes) partes.push(etiquetaMes(filtros.selectedMes) || `Mes ${filtros.selectedMes}`);
-  if (filtros.selectedPeriodo) partes.push(`Periodo ${filtros.selectedPeriodo}`);
+  if (meses.length) partes.push(etiquetaMeses(meses) || `Mes ${meses.join(', ')}`);
+  if (periodos.length) partes.push(`Periodo ${periodos.join(', ')}`);
   if (filtros.selectedDia) {
     const dia = typeof filtros.selectedDia === 'string'
       ? filtros.selectedDia
@@ -239,7 +238,7 @@ export function resumenFiltrosLista(filtros = {}) {
   if (filtros.tags?.length) partes.push(`Tags: ${filtros.tags.join(', ')}`);
   if (filtros.fuentes?.length) partes.push(`Fuentes: ${filtros.fuentes.join(', ')}`);
   if (filtros.paises?.length) partes.push(`País: ${filtros.paises.join(', ')}`);
-  if (filtros.referido) partes.push(`Referido: ${filtros.referido}`);
+  if (referidos.length) partes.push(`Referido: ${referidos.join(', ')}`);
   if (filtros.categoria) partes.push(`Categoría: ${filtros.categoria}`);
   if (filtros.filtroHot) partes.push('Hot');
   if (filtros.filtroWhatsApp === 'abierta') partes.push('WhatsApp abierto');

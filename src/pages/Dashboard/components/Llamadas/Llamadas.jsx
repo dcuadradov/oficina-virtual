@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Clock, PhoneCall, Search, Users, X } from 'lucide-react';
+import { ChevronDown, Clock, History, PhoneCall, Search, Users, X } from 'lucide-react';
 import { supabase } from '../../../../supabaseClient';
 import { enriquecerComentarioConCanal } from '../../canalSiglas';
 import FiltroDia from '../FiltroDia';
@@ -627,17 +627,51 @@ export default function Llamadas({
     }`
   );
 
-  const botonHistorial = (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        setModalHistorial(true);
-      }}
-      className={`${PILL} ${PILL_IDLE} w-full justify-center`}
-    >
-      Historial de listas
-    </button>
+  const tituloListaPersonalizada = (
+    <div className="flex items-center gap-1">
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+      <button
+        type="button"
+        aria-label="Historial de listas"
+        title="Historial de listas"
+        onClick={(event) => {
+          event.stopPropagation();
+          setModalHistorial(true);
+        }}
+        className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-[#1717AF]"
+      >
+        <History size={14} />
+      </button>
+    </div>
+  );
+
+  // Misma estructura que la lista en curso: la tarjeta no cambia de alto al crear o caducar.
+  const medidaTarjetaLista = (
+    <div className="pointer-events-none invisible" aria-hidden="true">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <div className="text-3xl font-bold tabular-nums text-[#02214A]">0</div>
+          <div className="flex items-center gap-1">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+            <span className="rounded-lg p-1">
+              <History size={14} />
+            </span>
+          </div>
+          <p className="mt-1 truncate text-sm font-medium text-[#02214A]">Nombre</p>
+          <p className="mt-1 text-xs text-slate-400">
+            faltan · 0 de 00 leads de esta lista · Usada 2 veces
+          </p>
+        </div>
+        <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
+          <div className="shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium">
+            Iniciar modo llamada
+          </div>
+          <div className={`${PILL} ${PILL_IDLE} w-full justify-center`}>
+            Caducar lista
+          </div>
+        </div>
+      </div>
+    </div>
   );
 
   return (
@@ -785,7 +819,7 @@ export default function Llamadas({
                   setColaVista('regular');
                 }
               }}
-              className={`${claseTarjetaCola(colaVisible === 'regular')} cursor-pointer`}
+              className={`${claseTarjetaCola(colaVisible === 'regular')} flex cursor-pointer flex-col justify-center`}
             >
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
@@ -838,7 +872,7 @@ export default function Llamadas({
                     <div className="text-3xl font-bold tabular-nums text-[#02214A]">
                       {resumenPersonalizada.faltan}
                     </div>
-                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
+                    {tituloListaPersonalizada}
                     <p className="mt-1 truncate text-sm font-medium text-[#02214A]">{tituloLista(listaActiva)}</p>
                     <p className="mt-1 text-xs text-slate-400">
                       faltan · {resumenPersonalizada.hechos} de {resumenPersonalizada.total} leads de esta lista
@@ -873,41 +907,38 @@ export default function Llamadas({
                     >
                       Caducar lista
                     </button>
-                    {botonHistorial}
                   </div>
                 </div>
               </div>
             ) : puedeCrearLista({ listaActiva: listaActivaPropia }) ? (
-              <div className="rounded-2xl border border-dashed border-[#1717AF]/30 bg-white/80 p-5 shadow-sm">
-                <div className="flex h-full flex-col justify-between gap-4 md:flex-row md:items-start">
-                  <div>
-                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
-                    <p className="mt-2 text-sm text-slate-500">
-                      Arma una cola con los filtros de Gestión. Cada lead se llama dos veces y ahí termina.
-                    </p>
-                  </div>
-                  <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
-                    <button
-                      type="button"
-                      onClick={() => setModalCrear(true)}
-                      className="shrink-0 whitespace-nowrap rounded-xl bg-[#1717AF] px-4 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#02214A]"
-                    >
-                      Crear lista
-                    </button>
-                    {botonHistorial}
+              <div className="relative rounded-2xl border border-dashed border-[#1717AF]/30 bg-white/80 p-5 shadow-sm">
+                {medidaTarjetaLista}
+                <div className="absolute inset-0 flex flex-col justify-center p-5">
+                  <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                    <div>
+                      {tituloListaPersonalizada}
+                      <p className="mt-2 text-sm text-slate-500">
+                        Arma una cola con los filtros de Gestión. Cada lead se llama dos veces y ahí termina.
+                      </p>
+                    </div>
+                    <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => setModalCrear(true)}
+                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#1717AF] px-4 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#02214A]"
+                      >
+                        Crear lista
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="rounded-2xl border border-slate-200/60 bg-white/80 p-5 shadow-sm">
-                <div className="flex h-full flex-col justify-between gap-4 md:flex-row md:items-start">
-                  <div>
-                    <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Lista personalizada</div>
-                    <p className="mt-2 text-sm text-slate-500">Este comercial ya tiene una lista en curso.</p>
-                  </div>
-                  <div className="flex w-full shrink-0 flex-col gap-2 md:w-auto">
-                    {botonHistorial}
-                  </div>
+              <div className="relative rounded-2xl border border-slate-200/60 bg-white/80 p-5 shadow-sm">
+                {medidaTarjetaLista}
+                <div className="absolute inset-0 flex flex-col justify-center p-5">
+                  {tituloListaPersonalizada}
+                  <p className="mt-2 text-sm text-slate-500">Este comercial ya tiene una lista en curso.</p>
                 </div>
               </div>
             )}

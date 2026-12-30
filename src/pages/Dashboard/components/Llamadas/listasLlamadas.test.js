@@ -104,7 +104,21 @@ test('la lista activa se elige por comercial o por el usuario', () => {
 test('el resumen de filtros nombra lo que se usó al generar', () => {
   assert.equal(resumenFiltrosLista({}), 'Leads de este comercial con teléfono fuera del ciclo');
   assert.match(resumenFiltrosLista({ tags: ['Hot'], filtroHot: true }), /Tags: Hot/);
-  assert.match(resumenFiltrosLista({ selectedMes: '2026-12' }), /Diciembre 2026/);
+  assert.match(resumenFiltrosLista({ selectedMes: ['2026-11', '2026-12'] }), /Noviembre 2026, Diciembre 2026/);
+  assert.match(resumenFiltrosLista({ referidos: ['Ana', 'Luis'] }), /Referido: Ana, Luis/);
+  assert.equal(resumenFiltrosLista(filtrosListaVacios()), 'Leads de este comercial con teléfono fuera del ciclo');
+});
+
+test('el resumen sigue leyendo los filtros de las listas de antes', () => {
+  const resumen = resumenFiltrosLista({
+    selectedMes: '2026-12',
+    referido: 'Ana',
+    categoria: 'Rezagado',
+    filtroWhatsApp: 'todos',
+    filtroHot: false,
+    soloSinSeguimiento: true,
+  });
+  assert.equal(resumen, 'Diciembre 2026 · Referido: Ana · Categoría: Rezagado · Sin seguimiento');
 });
 
 test('el intento de la lista cambia a segundo y luego sale de pendientes', () => {
@@ -162,7 +176,7 @@ test('cada apertura del modal arranca con filtros vacíos e independientes', () 
   a.tags.push('Hot');
   assert.deepEqual(b.tags, []);
   assert.equal(b.comercial, '');
-  assert.equal(b.selectedMes, null);
+  assert.deepEqual(b.selectedMes, []);
   assert.equal(filtrosListaVacios('ana@md').comercial, 'ana@md');
 });
 
