@@ -447,7 +447,7 @@ export default function ModalCrearLista({
 
             <FiltroMenu
               icon={<Tag size={16} />}
-              label={filtros.etapas.length ? `${filtros.etapas.length} etapas` : 'Todas las etapas'}
+              label={filtros.etapas.length ? `${filtros.etapas.length} etapa${filtros.etapas.length > 1 ? 's' : ''}` : 'Todas las etapas'}
               activo={filtros.etapas.length > 0}
               abierto={menu === 'etapa'}
               onToggle={(valor) => abrirMenu('etapa', valor)}
@@ -455,11 +455,11 @@ export default function ModalCrearLista({
             >
               {etapas.map((etapa) => (
                 <OpcionMenu
-                  key={etapa}
-                  activa={filtros.etapas.includes(etapa)}
-                  onClick={() => toggleLista('etapas', etapa)}
+                  key={etapa.id}
+                  activa={filtros.etapas.includes(etapa.id)}
+                  onClick={() => toggleLista('etapas', etapa.id)}
                 >
-                  {etapa}
+                  {etapa.label}
                 </OpcionMenu>
               ))}
             </FiltroMenu>
