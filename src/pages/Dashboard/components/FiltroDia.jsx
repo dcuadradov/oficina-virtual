@@ -54,6 +54,8 @@ export default function FiltroDia({
   onToggle,
   limpiarCon,
   zIndex,
+  onCancelar,
+  onAsociar,
 }) {
   const anchorRef = useRef(null);
   const [calendarMonth, setCalendarMonth] = useState(() => (
@@ -202,6 +204,32 @@ export default function FiltroDia({
               Hoy
             </button>
           </div>
+          {onCancelar && onAsociar ? (
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onCancelar();
+                }}
+                className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAsociar();
+                }}
+                className="flex-1 rounded-lg bg-[#1717AF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1717AF]/90"
+              >
+                Asociar
+              </button>
+            </div>
+          ) : null}
         </FilterPanel>
       ) : null}
     </div>
